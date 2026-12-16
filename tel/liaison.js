@@ -8,6 +8,7 @@ export const lien = () => lire("lien");
 export const pack = async () => { const p = await lire("pack"); return p ? appliquer(p) : p; };
 // Un poste trop ancien ignorerait les ajouts sans le dire : ils ne partent que si son pack annonce qu'il les attend.
 export const accepteAjouts = p => Array.isArray(p?.accepte) && p.accepte.includes("ajouts");
+export const accepteNotes = p => Array.isArray(p?.accepte) && p.accepte.includes("notes");
 
 export async function examinerLiaison(texte) {
   const l = lireQr(texte), actuel = await lien();

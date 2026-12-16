@@ -49,7 +49,8 @@ export function nouvelleSaisie(pre = {}, jour = "") {
     annee: jour.slice(0, 4), dateRedaction: jour, dateCloture: jour };
 }
 
-const MAX = { texte: 500, long: 20000 }, RE = { date: /^(\d{4}-\d{2}-\d{2})?$/, heure: /^(\d{2}:\d{2})?$/ };
+export const MAX = { texte: 500, long: 20000 };
+const RE = { date: /^(\d{4}-\d{2}-\d{2})?$/, heure: /^(\d{2}:\d{2})?$/ };
 // Saisie venue d'un fichier : seules les questions connues passent, chacune dans sa forme.
 export function controlerSaisie(o) {
   if (!o || typeof o !== "object") throw new Error("saisie-invalide");

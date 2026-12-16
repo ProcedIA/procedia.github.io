@@ -15,6 +15,7 @@ import { MAIN_PROPRE } from "./procedure.js";
 import { splitMails } from "/js/requisitions/odt.js";
 import { nomsDocuments, odtDuDocument } from "/js/requisitions/depuis-dossier.js";
 import { controlerDossier, corrigerDossier, destinataireAutorise, documentsDe, titreDossier, procedureDe, compteDe, FAMILLES_REQ } from "/js/terrain/dossier.js";
+import { envoiNotes } from "/js/terrain/notes.js";
 import { pvOdt, nomPv } from "/js/pv-interpellation/odt.js";
 import { CATEGORIES_ATT } from "/js/requisitions/categories-att.js";
 
@@ -33,6 +34,10 @@ export async function preparerPoste(d) {
 export async function fichierAjouts(ajouts) {
   const d = { id: crypto.randomUUID(), signe: new Date().toISOString() };
   return json(d, await chiffrerPourPoste(await lien(), { v: 1, id: d.id, nature: "ajouts", cree: d.signe, ajouts: carnet.pourEnvoi(ajouts) }));
+}
+export async function fichierNotes(notes) {
+  const o = envoiNotes(notes);
+  return json({ id: o.id, signe: o.cree }, await chiffrerPourPoste(await lien(), o));
 }
 // Depuis l'écran des listes : les ajouts seuls. Rend vrai si l'utilisateur confirme leur départ.
 export async function partagerAjouts(zone, dire) {
@@ -61,7 +66,7 @@ export async function envoyerALaPersonne(d, saisie, envoyer = partager, n = 0) {
 const titre = titreDossier;
 const sorte = d => (d.nature === "interpellation" ? "PV d'interpellation" : d.nature === "requisition" ? `${compteDe(d)} – ${FAMILLES_REQ[d.famille]}` : "Attestation – " + (CATEGORIES_ATT.find(c => c.id === d.categorie)?.titre || ""));
 const fini = d => (d.nature === "interpellation" ? "terminé" : "signé");
-const RETOURS = { partage: "", annule: "Envoi annulé. Le dossier reste à envoyer.", enregistre: "Ce téléphone ne partage pas ce fichier directement : il est enregistré dans les téléchargements. Joignez-le à un message.", refuse: "Ce téléphone ne partage pas les .odt. Importez le dossier sur votre poste : il refait la version modifiable." };
+export const RETOURS = { partage: "", annule: "Envoi annulé. Le dossier reste à envoyer.", enregistre: "Ce téléphone ne partage pas ce fichier directement : il est enregistré dans les téléchargements. Joignez-le à un message.", refuse: "Ce téléphone ne partage pas les .odt. Importez le dossier sur votre poste : il refait la version modifiable." };
 const POIDS_COURRIEL = 5 * 1048576;
 
 // Envoi au poste, depuis la page du dossier ou la liste. prete : fichier déjà en préparation, car un téléphone
