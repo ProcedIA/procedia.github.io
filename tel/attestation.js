@@ -2,6 +2,7 @@
 import { el, ajouter, bouton, champ, etat, demander, aujourdhui } from "./ui.js";
 import { pack } from "./liaison.js";
 import { garder, reprendre, oublier } from "./brouillon.js";
+import { proposer } from "./carnet-ui.js";
 import { ranger } from "./dossiers.js";
 import { signerPleinEcran } from "./signature-ui.js";
 import { afficherPdf } from "./pdf-vue.js";
@@ -67,7 +68,16 @@ function formulaire(zone, ctx, p, s) {
   ctx.surRetour(() => ctx.aller("attestation", true));
   const codesPack = p.unite?.codes || [];
   const e = etat(), types = typesDe(s.categorie), variables = el("div"), interpretes = p.interpretes || [], prestataires = p.prestataires || [], enq = enqueteurs(p);
-  const garderSaisie = () => { s.pre.ref = s.pv.trim() ? `${s.code.trim()}/${s.pv.trim()}/${s.annee.trim()}` : ""; garder({ ...s, pre: { ...s.pre } }); };
+  const gardes = [
+    proposer("personne", p, () => {
+      const { presta = "", adresse = "", mail = "", tel = "", statut = "", type } = s.pre; if (!presta.trim()) return null;
+      if (s.categorie !== "interprete") return { liste: "prestataires", valeur: { lib: presta, adresse, mail, tel, statut, type } };
+      const [, nom, langues = ""] = presta.trim().match(/^(.*?)(?:,\s*interprète(?:\s+en\s+langues?)?\s*(.*))?$/is);
+      return { liste: "interpretes", valeur: { nom, langues: langues.replace("…", ""), adresse1: adresse, courriel: mail, telephone: tel } };
+    }),
+    proposer("enqueteur", p, () => (!s.pre.autorite?.trim() || enq.some(x => x.nom === s.pre.autorite.trim()) ? null : { liste: "enqueteurs", valeur: { nom: s.pre.autorite, mail: ((s.pre.service || "").match(/[^\s@]+@[^\s@]+$/) || [""])[0] } })),
+  ];
+  const garderSaisie = () => { s.pre.ref = s.pv.trim() ? `${s.code.trim()}/${s.pv.trim()}/${s.annee.trim()}` : ""; garder({ ...s, pre: { ...s.pre } }); gardes.forEach(g => g.rafraichir()); };
   const c = (k, titre, props = {}) => champ("a-" + k, titre, { value: s.pre[k], oninput: x => { s.pre[k] = x.target.value; garderSaisie(); }, ...props });
   const r = (k, titre, props = {}) => el("div", {}, champ("a-" + k, titre, { value: s[k], oninput: x => { s[k] = x.target.value; garderSaisie(); }, ...props }));
   const poser = o => { for (const [k, v] of Object.entries(o)) { s.pre[k] = v || ""; const i = zone.querySelector("#a-" + k); if (i) i.value = s.pre[k]; } };
@@ -98,10 +108,10 @@ function formulaire(zone, ctx, p, s) {
     el("div", { classe: "deux" }, [r("pv", "N° de PV", { inputMode: "numeric", maxLength: 5 }), r("annee", "Année", { inputMode: "numeric", maxLength: 4 })]), ...c("jur", "Juridiction"),
     el("h2", { texte: "Personne requise" }), el("label", { htmlFor: "a-personne", texte: "Choisir dans la liste" }), liste,
     ...c("presta", "Nom, prénom ou structure", { lignes: true }), ...c("statut", "Statut", { options: [["", "Non renseigné"], ["cosp", "COSP"], ["noncosp", "non COSP"], ["nonconc", "non concerné"]] }),
-    ...c("adresse", "Adresse"), ...c("mail", "Courriel", { type: "email", autocapitalize: "off" }), ...c("tel", "Téléphone", { type: "tel" }),
+    ...c("adresse", "Adresse"), ...c("mail", "Courriel", { type: "email", autocapitalize: "off" }), ...c("tel", "Téléphone", { type: "tel" }), gardes[0],
     el("h2", { texte: "Mission réalisée" }), ...(types.length > 1 ? c("type", "Nature de la mission", { options: types.map(t => [t, ATT_TYPES[t]]), oninput: null, onchange: x => { s.pre.type = x.target.value; selonType(); garderSaisie(); } }) : []), variables,
     el("h2", { texte: "Enquêteur" }), ...(enq.length > 1 ? champ("a-enqueteur", "Choisir dans la liste", { options: enq.map((x, n) => [String(n), x.nom]), onchange: x => { const q = enq[+x.target.value]; poser({ autorite: q.nom, sign: q.nom, service: service(p, q.mail) }); garderSaisie(); } }) : []),
-    ...c("autorite", "Nom, prénom, qualité", { oninput: x => { s.pre.autorite = s.pre.sign = x.target.value; garderSaisie(); } }), ...c("service", "Service et courriel"),
+    ...c("autorite", "Nom, prénom, qualité", { oninput: x => { s.pre.autorite = s.pre.sign = x.target.value; garderSaisie(); } }), ...c("service", "Service et courriel"), gardes[1],
     el("div", { classe: "deux" }, [el("div", {}, c("faitA", "Fait à")), el("div", {}, c("dateDoc", "Le", { type: "date" }))]), e,
     el("div", { classe: "actions" }, [bouton("relire", "Relire et signer", async () => {
       garderSaisie();
@@ -120,7 +130,7 @@ function formulaire(zone, ctx, p, s) {
     }, "danger")]));
   for (const k of ["statut", "type"]) { const x = zone.querySelector("#a-" + k); if (x) x.value = s.pre[k]; }
   if (codes.length) zone.querySelector("#a-code").value = s.code;
-  selonType();
+  selonType(); gardes.forEach(g => g.rafraichir());
 }
 
 // ---------- Relecture et signature ----------

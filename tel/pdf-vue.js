@@ -3,14 +3,14 @@ import "./complements.js";
 import { el, bouton } from "./ui.js";
 
 let lib;
-async function charger() {
+export async function chargerPdf() {
   if (!lib) { lib = await import("/vendor/pdf.min.mjs"); lib.GlobalWorkerOptions.workerPort = new Worker("/tel/pdf-worker.js", { type: "module" }); }
   return lib;
 }
 const PAR_LOT = 5;   // pages gardées en même temps : la mémoire d'un téléphone est comptée
 
 export async function afficherPdf(zone, octets) {
-  const doc = await (await charger()).getDocument({ data: octets.slice(), isEvalSupported: false }).promise;
+  const doc = await (await chargerPdf()).getDocument({ data: octets.slice(), isEvalSupported: false }).promise;
   const pages = el("div"), barre = el("div", { classe: "actions" });
   zone.replaceChildren(pages, barre);
   const montrer = async debut => {

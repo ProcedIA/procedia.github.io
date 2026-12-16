@@ -1,5 +1,6 @@
 // Écrans du code d'accès et consigne d'installation sur iPhone.
-import { el, bouton, etat, demander } from "./ui.js";
+import { el, ajouter, bouton, etat, demander } from "./ui.js";
+import * as visage from "./visage.js";
 import { creer, ouvrir, attente, toutEffacer } from "./verrou.js";
 
 const saisie = (id, titre, nouveau) => [el("label", { htmlFor: id, texte: titre }), el("input", { id, type: "password", autocomplete: nouveau ? "new-password" : "current-password", autocapitalize: "off", spellcheck: false })];
@@ -21,7 +22,7 @@ export function ecranCreation(zone, { suite }) {
   surEntree(zone.querySelector("#code2"), b);
 }
 
-export function ecranCode(zone, { suite, recommencer }) {
+export async function ecranCode(zone, { suite, recommencer }) {
   const e = etat(), b = bouton("ouvrir", "Ouvrir", async () => {
     const c = zone.querySelector("#code");
     e.dire("Vérification…");
@@ -31,13 +32,19 @@ export function ecranCode(zone, { suite, recommencer }) {
     }
     await suite();
   });
-  zone.append(el("div", { classe: "bandeau-code" }, marque()), ...saisie("code", "Code d'accès", false), e, el("div", { classe: "actions" }, [b,
+  const parVisage = (await visage.active()) ? bouton("visage", "Ouvrir avec le visage ou l'empreinte", async () => {
+    e.dire("");
+    try { await visage.ouvrirParVisage(); } catch (err) { return e.dire(visage.MESSAGES[err.message] || visage.MESSAGES.echec, true); }
+    await suite();
+  }) : null;
+  ajouter(zone, el("div", { classe: "bandeau-code" }, marque()), parVisage && el("div", { classe: "actions" }, parVisage), ...saisie("code", "Code d'accès", false), e, el("div", { classe: "actions" }, [b,
     bouton("oubli", "Code oublié", async () => {
       if (!(await demander(zone, "Sans le code, rien ne peut être récupéré. Tout effacer sur ce téléphone, y compris les dossiers pas encore envoyés ?", "Tout effacer", { danger: true }))) return;
       if (!(await demander(zone, "Dernière confirmation : les dossiers non envoyés seront perdus.", "Oui, tout effacer", { danger: true }))) return;
       await toutEffacer(); await recommencer();
     }, "lien")]));
-  surEntree(zone.querySelector("#code"), b); zone.querySelector("#code").focus();
+  surEntree(zone.querySelector("#code"), b);
+  if (parVisage) b.className = "sec"; else zone.querySelector("#code").focus();
 }
 
 export function ecranInstallation(zone) {

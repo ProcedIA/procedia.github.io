@@ -1,9 +1,13 @@
 // Liaison au poste et pack de réglages, gardés dans le coffre du téléphone.
 import { lire, ecrire, effacer } from "/js/stockage.js";
+import { appliquer, purger } from "./carnet.js";
 import { lireQr, codeConfirmation, ouvrirPack } from "/js/terrain/liaison.js";
 
 export const lien = () => lire("lien");
-export const pack = () => lire("pack");
+// Pack en place, complété par les ajouts faits sur ce téléphone.
+export const pack = async () => { const p = await lire("pack"); return p ? appliquer(p) : p; };
+// Un poste trop ancien ignorerait les ajouts sans le dire : ils ne partent que si son pack annonce qu'il les attend.
+export const accepteAjouts = p => Array.isArray(p?.accepte) && p.accepte.includes("ajouts");
 
 export async function examinerLiaison(texte) {
   const l = lireQr(texte), actuel = await lien();
@@ -32,6 +36,7 @@ export async function importerPack(texte, { ancien = false } = {}) {
   const p = typeof texte === "string" ? await examinerPack(texte) : texte;
   if (p.plusAncien && !ancien) throw new Error("plus-ancien");
   await ecrire("pack", { ...p.objet, creeLe: p.creeLe });
+  await purger(p.objet);
 }
 
 export const MESSAGES = {

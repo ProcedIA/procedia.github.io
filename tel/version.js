@@ -1,2 +1,2 @@
 // Remplacé à la fabrication (outils/construire-mobile.py).
-export const VERSION = "2.9.0-05c4a573";
+export const VERSION = "2.11.0-665f4d0e";

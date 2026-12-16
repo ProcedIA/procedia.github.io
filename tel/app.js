@@ -6,6 +6,9 @@ import { surveiller } from "./verrou.js";
 import { surveillerMaj } from "./maj.js";
 import { doitInstaller } from "./fichiers.js";
 import { ecranInstallation } from "./code-ui.js";
+import { appliquerCouleur } from "./couleur.js";
+
+appliquerCouleur();
 
 const racine = document.getElementById("app");
 if (!window.isSecureContext || !crypto.subtle || !window.indexedDB || !window.DecompressionStream) {

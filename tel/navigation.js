@@ -1,5 +1,6 @@
 // Enchaînement des écrans. Un seul écran à la fois ; au verrouillage, tout est retiré de la page.
-import { el, bouton } from "./ui.js";
+import { el, bouton, cadenas } from "./ui.js";
+import { VERSION } from "./version.js";
 import { existe, surVerrou, verrouiller } from "./verrou.js";
 import { estOuvert } from "/js/stockage.js";
 import { lien, pack } from "./liaison.js";
@@ -12,16 +13,17 @@ import { ecranAccueil, ecranSites, ecranReglages } from "./accueil.js";
 import { ecranFiches, ecranFiche } from "./fiches.js";
 import { ecranFrais } from "./frais.js";
 import { ecranAttestation } from "./attestation.js";
-import { ecranRequisitions } from "./requisitions.js";
+import { ecranRequisitions, ecranFamille, ecranSaisie } from "./requisitions.js";
 import { ecranPv } from "./pv-interpellation.js";
-import { ecranDossiers, ecranDossier } from "./envois.js";
+import { ecranListes, ecranListe, ecranEntree } from "./carnet-ui.js";
+import { ecranDossiers, ecranArchives, ecranDossier } from "./envois.js";
 
-const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, pv: ecranPv, dossiers: ecranDossiers, dossier: ecranDossier };
+const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, listes: ecranListes, liste: ecranListe, entree: ecranEntree, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, "req-famille": ecranFamille, "req-saisie": ecranSaisie, pv: ecranPv, dossiers: ecranDossiers, archives: ecranArchives, dossier: ecranDossier };
 
 // Écrans de saisie, et la case où chacun garde la sienne.
-const SAISIES = { attestation: "attestation", requisitions: "requisition", pv: "pv" };
+const SAISIES = { attestation: "attestation", "req-saisie": "requisition", pv: "pv" };
 // Écran du dessus, pour le bouton Retour. Sans mention : l'accueil.
-const PARENTS = { fiche: "fiches", dossier: "dossiers", pack: "reglages", liaison: "reglages" };
+const PARENTS = { "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", liaison: "reglages" };
 const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
 
 export function monter(racine) {
@@ -31,8 +33,8 @@ export function monter(racine) {
   // En haut de chaque écran : Retour, Accueil, Verrouiller. Tant que le téléphone n'est pas prêt, il n'y a nulle part où revenir.
   function tete(nom, pret) {
     if (!estOuvert()) return [];
-    const gauche = nom === "accueil" ? logo() : el("div", { classe: "retours" }, pret ? [bouton("retour", "‹ Retour", () => retour(), "sec"), bouton("accueil", "Accueil", () => aller("accueil"), "sec")] : []);
-    return [el("div", { classe: "tete" }, [gauche, bouton("verrouiller", "Verrouiller", verrouiller, "lien")])];
+    const gauche = nom === "accueil" ? el("div", { classe: "marque" }, [logo(), el("small", { classe: "version", texte: "v" + VERSION.split("-")[0] })]) : el("div", { classe: "retours" }, pret ? [bouton("retour", "‹ Retour", () => retour(), "sec"), bouton("accueil", "Accueil", () => aller("accueil"), "sec")] : []);
+    return [el("div", { classe: "tete" }, [gauche, cadenas(verrouiller)])];
   }
   async function poser(nom, fn, arg, pret = false) {
     const n = ++passage;
@@ -50,7 +52,7 @@ export function monter(racine) {
   function issue(zone, nom) {
     zone.replaceChildren(el("h1", { texte: "Cet écran n'a pas pu s'ouvrir" }), el("p", { classe: "erreur", texte: "Vos dossiers signés sont toujours là." }), el("div", { classe: "actions" }, estOuvert() ? [
       bouton("issue-accueil", "Accueil", () => aller("accueil")), bouton("issue-dossiers", "Dossiers signés", () => aller("dossiers"), "sec"), bouton("issue-pack", "Importer un nouveau pack", () => aller("pack"), "sec"),
-      SAISIES[nom] ? bouton("issue-effacer", "Effacer la saisie en cours", async () => { await oublier(SAISIES[nom]); await aller(nom); }, "danger") : null] : bouton("issue-code", "Réessayer", ecranVerrou)));
+      SAISIES[nom] ? bouton("issue-effacer", "Effacer la saisie en cours", async () => { await oublier(SAISIES[nom]); await aller(nom === "req-saisie" ? "requisitions" : nom); }, "danger") : null] : bouton("issue-code", "Réessayer", ecranVerrou)));
   }
   async function aller(nom, arg) {
     if (!estOuvert()) return ecranVerrou();

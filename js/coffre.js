@@ -128,6 +128,25 @@ export async function changerCode(entete, cle, nouveauCode) {
   };
 }
 
+// ---------- Troisième enveloppe : secret de 32 octets rendu par le téléphone (visage, empreinte) ----------
+// Le secret est déjà aléatoire : HKDF suffit, sans itérations. Le code et la clé de secours continuent d'ouvrir.
+async function cleDuSecret(secret, sel) {
+  const octets = new Uint8Array(secret);
+  if (octets.length < 32) throw new Error("secret-invalide");
+  const base = await crypto.subtle.importKey("raw", octets, "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: sel, info: enc.encode("procedia-visage") }, base, { name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]);
+}
+export async function envelopperAvecSecret(cle, secret) {
+  const sel = aleatoire(16), iv = aleatoire(12), ct = await crypto.subtle.wrapKey("raw", cle, await cleDuSecret(secret, sel), { name: "AES-GCM", iv });
+  return { sel: versB64(sel), iv: versB64(iv), ct: versB64(ct) };
+}
+export async function ouvrirAvecSecret(enveloppe, secret) {
+  try {
+    return await crypto.subtle.unwrapKey("raw", depuisB64(enveloppe.ct), await cleDuSecret(secret, depuisB64(enveloppe.sel)), { name: "AES-GCM", iv: depuisB64(enveloppe.iv) },
+      { name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+  } catch { throw new Error("secret-incorrect"); }
+}
+
 // ---------- Fichier de transfert : mot de passe propre au fichier ----------
 // Distinct du code d'accès et de la clé de secours : le donner à un collègue n'ouvre que ce fichier.
 export const TRANSFERT_MIN = 8;

@@ -38,12 +38,13 @@ export function odtImage(nom, fichier, url, taille){
 }
 export const MARIANNE_CM = 4;   // Marianne des réquisitions : 4 cm de haut et de large (écran, impression, .odt, PDF)
 // Cellules sous les intitulés de signature : signature de la personne requise ; signature de l'OPJ et Marianne.
-export function sigCellsODT(s, n){
-  const sig = (g, nom, fichier) => g ? odtImage(`${nom}_${n}`, fichier, g.url, dansCadre(g.w, g.h, 4.4, 2.2)) : '';
+const signe = (g, nom, fichier) => g ? odtImage(nom, fichier, g.url, dansCadre(g.w, g.h, 4.4, 2.2)) : '';
+export const signatureRequise = (s, n) => signe(s.sigReq, `Signature_requise_${n}`, 'signature-requise.png');
+export function signatureOpj(s, n){
   const mar = s.marianne ? odtImage(`Marianne_${n}`, 'marianne.png', s.marianne.png, dansCadre(s.marianne.w, s.marianne.h, MARIANNE_CM, MARIANNE_CM)) : '';
-  const droite = [sig(s.sigOpj, 'Signature', 'signature-opj.png'), mar].filter(Boolean).join('<text:s/>');
-  return cell('CN', 'Pc', sig(s.sigReq, 'Signature_requise', 'signature-requise.png')) + cell('CN', 'Pc', droite);
+  return [signe(s.sigOpj, `Signature_${n}`, 'signature-opj.png'), mar].filter(Boolean).join('<text:s/>');
 }
+export const sigCellsODT = (s, n) => cell('CN', 'Pc', signatureRequise(s, n)) + cell('CN', 'Pc', signatureOpj(s, n));
 // s.reception (téléphone) : { nom, reponse: "sans" | "avec" | "refus", quand } ; absente, ces lignes restent à remplir à la main.
 // reglages : { chorus, coordAdresse, coordTel, coordMail } (mentions de bas de page des opérateurs).
 export function odtRequisition(s, o, reglages = {}){

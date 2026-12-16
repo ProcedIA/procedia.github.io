@@ -3,14 +3,15 @@
 import { CADRES } from "../requisitions/cadres.js";
 import { CATEGORIES_ATT, CATEGORIE_PAR_TYPE } from "../requisitions/categories-att.js";
 import { controlerSaisie, titrePv } from "../pv-interpellation/regles.js";
+import { GENRES, STYLES } from "../requisitions/pieces.js";
 
 const CHAMPS = ["presta", "adresse", "mail", "tel", "statut", "type", "txt", "date", "heure", "fin", "ref", "pages", "lieu", "gavType", "expType",
   "jur", "autorite", "service", "sign", "faitA", "dateDoc"];
 const MAX_TEXTE = 500, MAX_PDF = 10 * 1024 * 1024;
 // Réquisitions : une procédure, une signature de l'enquêteur, un document par organisme.
-export const FAMILLES_REQ = { environnement: "Environnement" };
-const CHAMPS_REQ = ["cadre", "pv", "annee", "date", "heure", "dossier", "unite", "code", "crRef", "crDate", "crContre", "crPour", "enq", "qualite", "mail", "mag", "compagnie", "redacteur", "lieu", "residence", "nom", "prenom", "naissance", "adresse", "periode"];
-const CASES_REQ = ["naissInc", "adrInc"], CHAMPS_ORG = ["id", "court", "titre", "requerons", "envoi", "mission", "apres"];
+export const FAMILLES_REQ = { environnement: "Environnement", telephonie: "Téléphonie", chu: "CHU, médecins et pompes funèbres", scelles: "Scellés et laboratoires", traduction: "Interprétariat" };
+const CHAMPS_REQ = ["cadre", "pv", "annee", "date", "heure", "dossier", "unite", "code", "crRef", "crDate", "crContre", "crPour", "enq", "qualite", "mail", "mag", "compagnie", "redacteur", "lieu", "residence", "nom", "prenom", "naissance", "adresse", "periode", "coordAdresse", "coordTel", "coordMail"];
+const CASES_REQ = ["naissInc", "adrInc", "chorus"], CHAMPS_ORG = ["id", "court", "titre", "requerons", "envoi", "mission", "apres"];
 export const REPONSES = ["sans", "avec", "refus"];
 export const MAX_DOCUMENTS = 40, MAX_TOTAL = 12 * 1024 * 1024;
 const MAX_LONG = 5000;
@@ -56,7 +57,9 @@ export function nouveauDossierPv(saisie) {
   return { v: 1, id: nouvelId(), nature: "interpellation", cree: quand, signe: quand, pre: { ...saisie }, etat: "signe" };
 }
 export const documentsDe = d => (d.nature === "interpellation" ? [] : d.nature === "requisition" ? d.documents.map(x => x.pdf) : [d.pdf]);
-export const titreDossier = d => (d.nature === "interpellation" ? titrePv(d.pre) : d.nature === "requisition" ? [d.pre.nom.toUpperCase(), d.pre.prenom].filter(Boolean).join(" ") : d.pre.presta.split(",")[0]) || "(sans nom)";
+export const titreDossier = d => (d.nature === "interpellation" ? titrePv(d.pre) : d.nature === "requisition" ? [["telephonie", "scelles", "traduction"].includes(d.famille) ? d.pre.nom : d.pre.nom.toUpperCase(), d.pre.prenom].filter(Boolean).join(" ") : d.pre.presta.split(",")[0]) || "(sans nom)";
+// « 3 réquisitions », ou « 3 documents » quand un serment ou un procès-verbal s'y trouve.
+export const compteDe = d => { const n = d.documents.length, mot = d.documents.every(x => !x.org.genre || x.org.genre === "requisition") ? "réquisition" : "document"; return `${n} ${mot}${n > 1 ? "s" : ""}`; };
 export const procedureDe = d => (d.nature !== "attestation" ? [d.pre.code, d.pre.pv, d.pre.annee].filter(Boolean).join("/") : d.pre.ref);
 
 const iso = v => typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v));
@@ -88,6 +91,35 @@ function controlerReception(r) {
   if (!REPONSES.includes(t.reponse) || (t.quand && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(t.quand))) refuser();
   return t;
 }
+// Pièce (pieces.js) : tout le texte d'un document, que le poste recompose. Rien d'autre que ces données simples n'entre.
+const chaine = v => (typeof v === "string" && v.length <= MAX_LONG ? v : refuser());
+const liste = (l, max, lire = chaine) => (Array.isArray(l) && l.length <= max ? l.map(lire) : refuser());
+const BLOCS = {
+  titre: b => (b.t === undefined ? {} : { t: chaine(b.t) }), ligne: b => ({ t: chaine(b.t) }),
+  boite: b => ({ p: liste(b.p, 400, l => liste(l, 20, x => (Array.isArray(x) && x.length <= 2 && STYLES.includes(x[1] ?? "") ? x.map(chaine) : refuser()))) }),
+  ip: b => ({ l: liste(b.l, 400, l => (Array.isArray(l) && l.length === 3 ? l.map(chaine) : refuser())) }),
+};
+function controlerPiece(o) {
+  const r = { ...textes(o, ["id", "court", "titre", "fichier"], MAX_LONG), genre: GENRES.includes(o.genre) ? o.genre : refuser() };
+  if (!r.court.trim() || !/^[A-Za-z0-9_-]{1,400}$/.test(r.fichier)) refuser();
+  if (o.genre === "serment") return { ...r, entete: liste(o.entete, 20), ...textes(o, ["lieuDate", "ref"], MAX_LONG), paras: liste(o.paras, 40) };
+  if (o.genre === "saisie") {
+    const t = textes(o, ["band", "jour", "heure", "lieu"], MAX_LONG);
+    jour(t.jour); if (t.heure && !/^\d{2}:\d{2}$/.test(t.heure)) refuser();
+    return { ...r, ...t, intro: liste(o.intro, 40), scelles: liste(o.scelles, 200), fin: liste(o.fin, 40) };
+  }
+  return { ...r, ...textes(o, ["band", "requerons", "envoi", "retour", "art", "lieu"], MAX_LONG), refus: caseDe(o.refus), telco: caseDe(o.telco),
+    corps: liste(o.corps, 200, b => (b && typeof b === "object" && Object.hasOwn(BLOCS, b.b) ? { b: b.b, ...BLOCS[b.b](b) } : refuser())) };
+}
+// Attestation de mission que la réquisition appelle : le poste la met en attente, comme s'il avait fait la réquisition.
+const CHAMPS_ATTENDUE = ["presta", "adresse", "mail", "tel", "statut", "type", "txt", "date", "heure", "fin", "expType", "from", "ref"];
+function controlerAttendue(a) {
+  if (a == null) return {};
+  const t = textes(a, ["categorie", "cle", "ref"], MAX_LONG), pre = textes(a.pre, CHAMPS_ATTENDUE, MAX_LONG);
+  if (!CATEGORIES_ATT.some(c => c.id === t.categorie) || !Object.hasOwn(CATEGORIE_PAR_TYPE, pre.type)) refuser();
+  jour(pre.date);
+  return { att: { ...t, pre: Object.fromEntries(Object.entries(pre).filter(([, v]) => v)) } };
+}
 function controlerRequisition(o) {
   if (!Object.hasOwn(FAMILLES_REQ, o.famille)) refuser();
   const pre = { ...textes(o.pre, CHAMPS_REQ, MAX_LONG), ...Object.fromEntries(CASES_REQ.map(k => [k, caseDe(o.pre[k])])) };
@@ -97,7 +129,8 @@ function controlerRequisition(o) {
   if (!Array.isArray(o.documents) || !o.documents.length || o.documents.length > MAX_DOCUMENTS) refuser();
   const documents = o.documents.map(x => {
     if (!x || typeof x !== "object") refuser();
-    return { org: { ...textes(x.org, CHAMPS_ORG, MAX_LONG), adresse: caseDe(x.org.adresse), refus: caseDe(x.org.refus) }, reception: controlerReception(x.reception), pdf: controlerPdf(x.pdf) };
+    const org = o.famille === "environnement" ? { ...textes(x.org, CHAMPS_ORG, MAX_LONG), adresse: caseDe(x.org.adresse), refus: caseDe(x.org.refus) } : controlerPiece(x.org);
+    return { org, reception: controlerReception(x.reception), pdf: controlerPdf(x.pdf), ...controlerAttendue(x.att) };
   });
   if (new Set(documents.map(x => x.pdf.nom.toLowerCase())).size < documents.length) refuser();
   if (documents.reduce((n, x) => n + x.pdf.base64.length, 0) > Math.ceil(MAX_TOTAL / 3) * 4) refuser();

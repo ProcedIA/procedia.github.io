@@ -43,6 +43,12 @@ export async function ouvrir(code) {
   try { localStorage.removeItem(ECHECS); } catch { /* idem */ }
 }
 
+// Ouverture par le visage ou l'empreinte : la clé vient d'ailleurs, le reste est pareil.
+export function ouvrirAvecCle(cle) {
+  ouvrirStockage(cle);
+  try { localStorage.removeItem(ECHECS); } catch { /* idem */ }
+}
+
 export function verrouiller() {
   if (!estOuvert()) return;
   for (const fn of avant) try { Promise.resolve(fn()).catch(e => console.error(e)); } catch (e) { console.error(e); }

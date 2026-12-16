@@ -1,10 +1,12 @@
 // Accueil, sites et réglages du téléphone.
 import { el, ajouter, dessin, bouton, etat, demander, dateFr } from "./ui.js";
 import { pack } from "./liaison.js";
-import { aEnvoyer } from "./dossiers.js";
+import { aEnvoyer, nonEnvoyes } from "./dossiers.js";
 import { reprendre } from "./brouillon.js";
 import { toutEffacer } from "./verrou.js";
 import { majPrete } from "./maj.js";
+import * as visage from "./visage.js";
+import { COULEURS, couleur, choisirCouleur } from "./couleur.js";
 import { VERSION } from "./version.js";
 import { reglerVideoAccueil } from "/js/ouverture.js";
 
@@ -23,7 +25,7 @@ export async function ecranAccueil(zone, { aller }) {
     maj ? el("div", { classe: "info" }, [el("p", { texte: "Une nouvelle version de l'application est prête." }), bouton("maj", "Mettre à jour", maj, "sec")]) : null,
     el("div", { classe: "tuiles" }, [
       tuile("attestation", "Attestation de mission", b ? "Reprendre la saisie en cours" : "Remplir, signer, envoyer", () => aller("attestation")),
-      tuile("requisitions", "Réquisitions", r ? "Reprendre la saisie en cours" : "Environnement : banques, mairie, fournisseurs…", () => aller("requisitions")),
+      tuile("requisitions", "Réquisitions", r ? "Reprendre la saisie en cours" : "Environnement, téléphonie, CHU, scellés, interprète", () => aller(r ? "req-saisie" : "requisitions")),
       tuile("pv", "PV d'interpellation", pv ? "Reprendre la saisie en cours" : "Interpellation et mise à disposition", () => aller("pv")),
       tuile("dossiers", "Dossiers à envoyer", n ? `${n} à envoyer` : "Rien en attente", () => aller("dossiers")),
       tuile("fiches", "Actes réflexes", `${p.fiches.length} fiche${p.fiches.length > 1 ? "s" : ""}, trames et mémos compris`, () => aller("fiches", true)),
@@ -43,12 +45,23 @@ export async function ecranSites(zone) {
     : el("p", { texte: "Le pack ne contient aucun site." }));
 }
 
+async function reglageVisage(zone, e, rafraichir) {
+  const titre = el("h2", { texte: "Ouverture par le visage ou l'empreinte" });
+  if (await visage.active()) return [titre, el("p", { classe: "aide", texte: "Activée. Votre code ouvre toujours l'application." }), el("div", { classe: "actions" }, bouton("visage-non", "Désactiver", async () => { await visage.desactiver(); await rafraichir(); }, "sec"))];
+  if (!(await visage.possible())) return [titre, el("p", { classe: "aide", texte: "Ce téléphone ou ce navigateur ne la propose pas." })];
+  return [titre, el("p", { classe: "aide", texte: "Le téléphone crée une clé d'accès qui ouvre l'application. Votre code reste valable." }), el("div", { classe: "actions" }, bouton("visage-oui", "Activer", async () => {
+    if (!(await demander(zone, "Deux points à savoir. Qui connaît le code de déverrouillage du téléphone pourra aussi ouvrir Procédia. Et Apple ou Google peut synchroniser cette clé entre vos appareils. Activer ?", "Activer"))) return;
+    try { await visage.activer(); await rafraichir(); } catch (err) { console.error(err); e.dire(visage.MESSAGES[err.message] || visage.MESSAGES.echec, true); }
+  }, "sec"))];
+}
+
 export async function ecranReglages(zone, { aller, recommencer }) {
   const e = etat();
-  zone.append(el("h1", { texte: "Réglages du téléphone" }), el("div", { classe: "actions" }, [
+  const pastilles = Object.entries(COULEURS).map(([c, nom]) => { const b = bouton("couleur-" + c, "", () => { choisirCouleur(c); pastilles.forEach(x => { x.ariaPressed = String(x === b); }); }); b.append(el("i"), nom); b.ariaPressed = String(c === couleur()); return b; });
+  zone.append(el("h1", { texte: "Réglages du téléphone" }), el("h2", { texte: "Couleur" }), el("div", { classe: "couleurs" }, pastilles), el("h2", { texte: "Enquêteurs, unités, personnes requises" }), el("div", { classe: "actions" }, bouton("listes", "Voir et compléter les listes", () => aller("listes"), "sec")), ...(await reglageVisage(zone, e, () => aller("reglages"))), el("h2", { texte: "Ce téléphone" }), el("div", { classe: "actions" }, [
     bouton("pack", "Importer un nouveau pack", () => aller("pack"), "sec"), bouton("liaison", "Relier à un autre poste", () => aller("liaison"), "sec"),
     bouton("effacer", "Tout effacer sur ce téléphone", async () => {
-      const n = await aEnvoyer();
+      const n = await nonEnvoyes();
       if (!(await demander(zone, n ? `${n} dossier(s) pas encore envoyé(s) seront perdus. Tout effacer ?` : "Réglages, fiches et dossiers seront effacés. Continuer ?", "Tout effacer", { danger: true }))) return;
       await toutEffacer(); await recommencer();
     }, "danger")]), e, el("p", { classe: "aide", texte: `Version ${VERSION}` }));

@@ -24,6 +24,13 @@ export function dessin(nom) {
   t.innerHTML = `<svg viewBox="0 0 56 56" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${DESSINS[nom]}</svg>`;
   return t.content.firstChild;
 }
+// Cadenas de l'en-tête, seul dans son bouton : son nom est dit aux lecteurs d'écran.
+export function cadenas(fn) {
+  const b = bouton("verrouiller", "", fn, "lien icone");
+  b.setAttribute("aria-label", "Verrouiller"); b.title = "Verrouiller";
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  return b;
+}
 // Comme append, sans écrire « null » pour ce qui n'a pas lieu d'être.
 export const ajouter = (zone, ...enfants) => zone.append(...enfants.filter(x => x != null));
 // Un appui à la fois : le bouton reste inactif tant que son action n'est pas finie.
@@ -42,12 +49,13 @@ export function etat() {
   p.dire = (t, erreur = false) => { p.textContent = t || ""; p.className = "etat" + (erreur ? " erreur" : ""); };
   return p;
 }
-export function demander(zone, question, oui = "Continuer", { danger = false } = {}) {
+// Rend vrai, faux, ou null si la question est fermée sans réponse (geste ou touche Retour du téléphone).
+export function demander(zone, question, oui = "Continuer", { danger = false, non = "Annuler" } = {}) {
   return new Promise(resoudre => {
     const d = el("dialog", {}, [el("p", { texte: question })]);
     const fin = v => { d.close(); d.remove(); resoudre(v); };
-    d.append(el("div", { classe: "actions" }, [bouton("oui", oui, () => fin(true), danger ? "danger" : ""), bouton("non", "Annuler", () => fin(false), "sec")]));
-    d.addEventListener("cancel", e => { e.preventDefault(); fin(false); });
+    d.append(el("div", { classe: "actions" }, [bouton("oui", oui, () => fin(true), danger ? "danger" : ""), bouton("non", non, () => fin(false), "sec")]));
+    d.addEventListener("cancel", e => { e.preventDefault(); fin(null); });
     zone.append(d); d.showModal();
   });
 }
