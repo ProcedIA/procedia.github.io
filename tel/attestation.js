@@ -65,7 +65,7 @@ export async function ecranAttestation(zone, ctx, choix) {
 
 function formulaire(zone, ctx, p, s) {
   ctx.surRetour(() => ctx.aller("attestation", true));
-  const unites = p.unite?.unites || [], codesPack = p.unite?.codes || [], nomUnite = k => unites[codesPack.indexOf(k)];
+  const codesPack = p.unite?.codes || [];
   const e = etat(), types = typesDe(s.categorie), variables = el("div"), interpretes = p.interpretes || [], prestataires = p.prestataires || [], enq = enqueteurs(p);
   const garderSaisie = () => { s.pre.ref = s.pv.trim() ? `${s.code.trim()}/${s.pv.trim()}/${s.annee.trim()}` : ""; garder({ ...s, pre: { ...s.pre } }); };
   const c = (k, titre, props = {}) => champ("a-" + k, titre, { value: s.pre[k], oninput: x => { s.pre[k] = x.target.value; garderSaisie(); }, ...props });
@@ -94,7 +94,7 @@ function formulaire(zone, ctx, p, s) {
   const liste = el("select", { id: "a-personne", onchange: x => personne(x.target.value) }, [el("option", { value: "", texte: "Saisie libre" }),
     groupe("Interprètes", interpretes.map((i, n) => ["i" + n, [i.nom, i.langues].filter(Boolean).join(" – ")])), groupe("Prestataires", prestataires.map((x, n) => ["p" + n, x.lib]))]);
   zone.append(el("h1", { texte: CATEGORIES_ATT.find(x => x.id === s.categorie).titre }),
-    el("h2", { texte: "Procédure" }), ...(codes.length ? champ("a-code", "Unité", { options: codes.map(k => [k, nomUnite(k) ? `${k} – ${nomUnite(k)}` : k]), onchange: x => { s.code = x.target.value; garderSaisie(); } }) : [r("code", "Code unité", { inputMode: "numeric" })]),
+    el("h2", { texte: "Procédure" }), ...(codes.length ? champ("a-code", "Code unité", { options: codes.map(k => [k, k]), onchange: x => { s.code = x.target.value; garderSaisie(); } }) : [r("code", "Code unité", { inputMode: "numeric" })]),
     el("div", { classe: "deux" }, [r("pv", "N° de PV", { inputMode: "numeric", maxLength: 5 }), r("annee", "Année", { inputMode: "numeric", maxLength: 4 })]), ...c("jur", "Juridiction"),
     el("h2", { texte: "Personne requise" }), el("label", { htmlFor: "a-personne", texte: "Choisir dans la liste" }), liste,
     ...c("presta", "Nom, prénom ou structure", { lignes: true }), ...c("statut", "Statut", { options: [["", "Non renseigné"], ["cosp", "COSP"], ["noncosp", "non COSP"], ["nonconc", "non concerné"]] }),

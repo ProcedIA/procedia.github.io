@@ -12,6 +12,7 @@ export function el(tag, props = {}, enfants = []) {
 // Dessins des tuiles, dans le même trait que ceux du poste. Textes fixes, jamais une donnée.
 const DESSINS = {
   attestation: '<g stroke="var(--accent)"><path d="M10 4h26l8 8v34H10z"/><path d="M16 16h18M16 22h20M16 28h20M16 34h12"/></g><g stroke="var(--rouge)"><circle cx="42" cy="44" r="7"/><circle cx="42" cy="44" r="2.5"/><path d="M38 50l-3 5M46 50l3 5"/></g>',
+  requisitions: '<g stroke="var(--accent)"><path d="M11 5h34v46H11z"/><path d="M11 15h34M17 24h22M17 31h16M17 38h9"/></g><g stroke="var(--rouge)"><circle cx="38" cy="42" r="6"/><path d="M35 42h6"/></g>',
   dossiers: '<g stroke="var(--accent)"><path d="M6 14h16l5 6h23v28H6z"/></g><path d="M28 42V28M22 33l6-6 6 6" stroke="var(--rouge)"/>',
   fiches: '<g stroke="var(--accent)"><path d="M10 8h26v40H10z"/><path d="M16 18l3 3 5-6M16 30l3 3 5-6M28 19h4M28 31h4"/></g><path d="M44 22l-6 12h7l-5 12" stroke="var(--rouge)"/>',
   sites: '<g stroke="var(--accent)"><circle cx="28" cy="28" r="21"/><path d="M7 28h42M28 7c-14 13-14 29 0 42"/></g><path d="M28 7c14 13 14 29 0 42" stroke="var(--rouge)"/>',

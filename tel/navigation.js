@@ -4,7 +4,7 @@ import { existe, surVerrou, verrouiller } from "./verrou.js";
 import { estOuvert } from "/js/stockage.js";
 import { lien, pack } from "./liaison.js";
 import { aPartager } from "./dossiers.js";
-import { brancherBrouillon, reprendre, oublier } from "./brouillon.js";
+import { brancherBrouillon, oublier, derniereSaisie } from "./brouillon.js";
 import { ecranCreation, ecranCode } from "./code-ui.js";
 import { ecranLiaison } from "./liaison-ui.js";
 import { ecranPack } from "./pack-ui.js";
@@ -12,10 +12,13 @@ import { ecranAccueil, ecranSites, ecranReglages } from "./accueil.js";
 import { ecranFiches, ecranFiche } from "./fiches.js";
 import { ecranFrais } from "./frais.js";
 import { ecranAttestation } from "./attestation.js";
+import { ecranRequisitions } from "./requisitions.js";
 import { ecranDossiers, ecranDossier } from "./envois.js";
 
-const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, dossiers: ecranDossiers, dossier: ecranDossier };
+const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, dossiers: ecranDossiers, dossier: ecranDossier };
 
+// Écrans de saisie, et la case où chacun garde la sienne.
+const SAISIES = { attestation: "attestation", requisitions: "requisition" };
 // Écran du dessus, pour le bouton Retour. Sans mention : l'accueil.
 const PARENTS = { fiche: "fiches", dossier: "dossiers", pack: "reglages", liaison: "reglages" };
 const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
@@ -46,7 +49,7 @@ export function monter(racine) {
   function issue(zone, nom) {
     zone.replaceChildren(el("h1", { texte: "Cet écran n'a pas pu s'ouvrir" }), el("p", { classe: "erreur", texte: "Vos dossiers signés sont toujours là." }), el("div", { classe: "actions" }, estOuvert() ? [
       bouton("issue-accueil", "Accueil", () => aller("accueil")), bouton("issue-dossiers", "Dossiers signés", () => aller("dossiers"), "sec"), bouton("issue-pack", "Importer un nouveau pack", () => aller("pack"), "sec"),
-      nom === "attestation" ? bouton("issue-effacer", "Effacer la saisie en cours", async () => { await oublier(); await aller("attestation"); }, "danger") : null] : bouton("issue-code", "Réessayer", ecranVerrou)));
+      SAISIES[nom] ? bouton("issue-effacer", "Effacer la saisie en cours", async () => { await oublier(SAISIES[nom]); await aller(nom); }, "danger") : null] : bouton("issue-code", "Réessayer", ecranVerrou)));
   }
   async function aller(nom, arg) {
     if (!estOuvert()) return ecranVerrou();
@@ -57,7 +60,7 @@ export function monter(racine) {
     return poser(nom, ECRANS[nom], arg, pret);
   }
   // Après l'ouverture : la saisie en cours, sinon l'envoi dont on n'a pas dit s'il était parti, sinon l'accueil.
-  const suite = async () => { if (await reprendre()) return aller("attestation"); const d = await aPartager(); return d ? aller("dossier", d.id) : aller("accueil"); };
+  const suite = async () => { const n = await derniereSaisie(); if (n) return aller(Object.keys(SAISIES).find(k => SAISIES[k] === n)); const d = await aPartager(); return d ? aller("dossier", d.id) : aller("accueil"); };
   async function ecranVerrou() { return (await existe()) ? poser("code", ecranCode, null) : poser("creation", ecranCreation, null); }
   ctx.suite = suite;
   const retirer = [brancherBrouillon(), surVerrou(() => { racine.replaceChildren(); ecranVerrou().catch(e => console.error(e)); })];

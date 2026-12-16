@@ -28,6 +28,7 @@ export async function partager(fichier, { nav = navigator, telecharger = enregis
     try { await pendantAction(() => nav.share({ files: [choix] })); return "partage"; }
     catch (e) { if (e && e.name === "AbortError") return "annule"; }
   }
+  if (!telecharger) return "refuse";   // document qui ne doit pas rester en clair sur le téléphone
   telecharger(fichier);
   return "enregistre";
 }
