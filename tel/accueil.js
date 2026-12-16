@@ -62,7 +62,7 @@ export async function ecranReglages(zone, { aller, recommencer }) {
   const e = etat();
   const pastilles = Object.entries(COULEURS).map(([c, nom]) => { const b = bouton("couleur-" + c, "", () => { choisirCouleur(c); pastilles.forEach(x => { x.ariaPressed = String(x === b); }); }); b.append(el("i"), nom); b.ariaPressed = String(c === couleur()); return b; });
   zone.append(el("h1", { texte: "Réglages du téléphone" }), el("h2", { texte: "Couleur" }), el("div", { classe: "couleurs" }, pastilles), el("h2", { texte: "Enquêteurs, unités, personnes requises" }), el("div", { classe: "actions" }, bouton("listes", "Voir et compléter les listes", () => aller("listes"), "sec")), ...(await reglageVisage(zone, e, () => aller("reglages"))), el("h2", { texte: "Ce téléphone" }), el("div", { classe: "actions" }, [
-    bouton("pack", "Importer un nouveau pack", () => aller("pack"), "sec"), bouton("liaison", "Relier à un autre poste", () => aller("liaison"), "sec"),
+    bouton("pack", "Importer un nouveau pack", () => aller("pack"), "sec"), bouton("ordinateurs", "Mes ordinateurs", () => aller("ordinateurs"), "sec"),
     bouton("effacer", "Tout effacer sur ce téléphone", async () => {
       const n = (await nonEnvoyes()) + (await notes.aEnvoyer()).length;
       if (!(await demander(zone, n ? `${n} dossier(s) ou note(s) pas encore envoyé(s) seront perdus. Tout effacer ?` : "Réglages, fiches et dossiers seront effacés. Continuer ?", "Tout effacer", { danger: true }))) return;

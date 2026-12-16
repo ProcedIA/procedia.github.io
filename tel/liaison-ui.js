@@ -1,6 +1,6 @@
-// Écran « Relier à mon poste ».
+// Écran « Relier à mon poste » : le premier ordinateur, ou un de plus.
 import { el, bouton, etat, demander } from "./ui.js";
-import { examinerLiaison, relier, MESSAGES } from "./liaison.js";
+import { examinerLiaison, relier, relierEnPlus, lien, nomDe, MESSAGES } from "./liaison.js";
 import { filmer, lirePhoto, qrPossible } from "./lecture-qr.js";
 import { choisirFichier } from "./fichiers.js";
 
@@ -13,14 +13,31 @@ export async function ecranLiaison(zone, { aller }) {
     let x;
     try { x = await examinerLiaison(texte); } catch (err) { e.dire(MESSAGES[err.message] || "QR code illisible.", true); traite = false; return; }
     eteindre();
-    if (x.deja && !(await demander(zone, "Ce téléphone est déjà relié à un autre poste. Le relier à celui-ci efface les réglages reçus. Vos dossiers restent, mais ne pourront plus partir vers l'ancien poste.", "Relier à ce poste"))) { traite = false; return; }
-    await relier(x.lien);
-    zone.replaceChildren(el("h1", { texte: "Téléphone relié" }), el("p", { texte: "Recopiez ces six chiffres sur le poste, puis cliquez sur Confirmer :" }),
+    if (x.deja) return choisirPlace(x);
+    const principal = await lien();
+    if (principal && principal.id !== x.lien.id) await relierEnPlus(x.lien); else await relier(x.lien);
+    montrerCode(x, !principal || principal.id === x.lien.id);
+  }
+  // Un ordinateur est déjà relié : celui-ci s'ajoute, ou prend la place d'un autre.
+  function choisirPlace(x) {
+    const nom = x.lien.nom ? `« ${x.lien.nom} »` : "cet ordinateur", [principal, ...autres] = x.ordinateurs;
+    zone.replaceChildren(el("h1", { texte: `Relier ${nom}` }),
+      el("p", { texte: `Ce téléphone est déjà relié à ${x.ordinateurs.map(l => `« ${nomDe(l)} »`).join(" et ")}. Vous pouvez garder les deux : vous choisirez à chaque envoi.` }),
+      el("div", { classe: "actions" }, [bouton("ajouter", "Ajouter cet ordinateur", async () => { await relierEnPlus(x.lien); montrerCode(x, false); }),
+        ...autres.map((l, i) => bouton("remplacer-" + (i + 1), `Remplacer « ${nomDe(l)} »`, async () => { await relierEnPlus(x.lien, { remplace: l.id }); montrerCode(x, false); }, "sec")),
+        bouton("remplacer-0", `Remplacer « ${nomDe(principal)} »`, async () => {
+          if (!(await demander(zone, `Les réglages reçus de « ${nomDe(principal)} » seront effacés. Vos dossiers restent, mais ne pourront plus partir vers lui. Le remplacer ?`, "Remplacer", { danger: true }))) return;
+          await relier(x.lien); montrerCode(x, true);
+        }, "sec"), bouton("annuler", "Annuler", () => aller("ordinateurs"), "lien")]));
+  }
+  function montrerCode(x, principal) {
+    zone.replaceChildren(el("h1", { texte: "Téléphone relié" }), el("p", { texte: "Recopiez ces six chiffres sur l'ordinateur, puis cliquez sur Confirmer :" }),
       el("p", { classe: "code-affiche", texte: x.code.slice(0, 3) + " " + x.code.slice(3), "data-code": x.code }),
-      el("p", { classe: "aide", texte: "Ensuite, sur le poste, envoyez le pack à ce téléphone." }), el("div", { classe: "actions" }, bouton("suite", "C'est fait", () => aller("pack"))));
+      el("p", { classe: "aide", texte: principal ? "Ensuite, sur le poste, envoyez le pack à ce téléphone." : "C'est tout : pas de pack à envoyer depuis cet ordinateur. Vos réglages viennent toujours du premier." }),
+      el("div", { classe: "actions" }, bouton("suite", "C'est fait", () => aller(principal ? "pack" : "ordinateurs"))));
   }
   zone.append(el("h1", { texte: "Relier à mon poste" }),
-    el("p", { texte: "Sur le poste : Réglages › Téléphone › Afficher le QR code. Puis visez-le avec ce téléphone, depuis cette application." }), video, e, actions);
+    el("p", { texte: "Sur l'ordinateur : Réglages › Téléphone › Afficher le QR code. Puis visez-le avec ce téléphone, depuis cette application." }), video, e, actions);
   if (!(await qrPossible())) { e.dire("Ce téléphone ne sait pas lire les QR codes avec cette version de l'application.", true); }
   else actions.append(
     bouton("camera", "Scanner le QR code", async () => {

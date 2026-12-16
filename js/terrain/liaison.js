@@ -24,7 +24,13 @@ export async function creerClesPoste() {
 
 export const creerLiaison = nom => ({ id: b64url(aleatoire(8)), nom: String(nom || "").trim() || "Téléphone", secret: b64url(aleatoire(32)), creee: new Date().toISOString() });
 
-export const contenuQr = (cles, liaison) => JSON.stringify({ f: QR, v: VERSION, i: liaison.id, k: cles.publique, s: liaison.secret });
+// Ce que ce poste sait recevoir d'un téléphone, en plus des dossiers. Une lettre chacun dans le QR code.
+export const ACCEPTE = ["ajouts", "familles", "notes"];
+// Nom d'ordinateur : court, sans caractère invisible ni sens de lecture inversé.
+export const nomOrdinateur = v => (typeof v === "string" ? v : "").replace(/\s+/g, " ").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, "").replace(/ +/g, " ").trim().slice(0, 40).trim();
+
+// ordinateur : son nom, montré par un téléphone relié à plusieurs. Un téléphone plus ancien ignore « n » et « a ».
+export const contenuQr = (cles, liaison, ordinateur = "") => JSON.stringify({ f: QR, v: VERSION, i: liaison.id, k: cles.publique, s: liaison.secret, ...(ordinateur ? { n: nomOrdinateur(ordinateur), a: ACCEPTE.map(x => x[0]).join("") } : {}) });
 
 export function lireQr(texte) {
   let o;
@@ -32,7 +38,8 @@ export function lireQr(texte) {
   if (!o || o.f !== QR) throw new Error("qr-inconnu");
   if (o.v !== VERSION) throw new Error("version-inconnue");
   if (!octetsDe(o.i, 8) || !octetsDe(o.k, 65) || !octetsDe(o.s, 32)) throw new Error("qr-inconnu");
-  return { id: o.i, publique: o.k, secret: o.s };
+  const nom = nomOrdinateur(o.n);
+  return { id: o.i, publique: o.k, secret: o.s, ...(nom ? { nom } : {}), ...(typeof o.a === "string" ? { accepte: ACCEPTE.filter(x => o.a.includes(x[0])) } : {}) };
 }
 
 async function hkdf(secret, sel, info, bits) {

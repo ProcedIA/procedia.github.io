@@ -1,6 +1,7 @@
 // Dossiers signés et leurs envois : au poste, à un collègue, à la personne concernée.
 import { el, ajouter, bouton, champ, etat, demander, dateFr } from "./ui.js";
-import { lien, pack, accepteAjouts } from "./liaison.js";
+import { lien, pack, accepte, destination } from "./liaison.js";
+import { choixDestination } from "./ordinateurs.js";
 import * as carnet from "./carnet.js";
 import { partager } from "./fichiers.js";
 import * as dossiers from "./dossiers.js";
@@ -24,20 +25,22 @@ const nomJson = d => `Procedia_${d.signe.slice(0, 10)}_${d.id.slice(0, 8)}.json`
 const json = (d, texte) => new File([texte], nomJson(d), { type: "application/json" });
 // controlerDossier : même contrôle que le poste, et rien d'autre que le dossier ne part.
 // ajouts : changements faits dans les listes du téléphone ; le poste seul les reçoit, jamais un collègue.
-export const fichierPoste = async (d, ajouts = []) => json(d, await chiffrerPourPoste(await lien(), { ...controlerDossier(d), ...(ajouts.length ? { ajouts: carnet.pourEnvoi(ajouts) } : {}) }));
-const ajoutsEnAttente = async () => (accepteAjouts(await pack()) ? carnet.aEnvoyer() : []);
+// vers : ordinateur relié qui l'ouvrira ; sans précision, le principal.
+export const fichierPoste = async (d, ajouts = [], vers = null) => json(d, await chiffrerPourPoste(vers || (await lien()), { ...controlerDossier(d), ...(ajouts.length ? { ajouts: carnet.pourEnvoi(ajouts) } : {}) }));
+const ajoutsEnAttente = async () => ((await accepte("ajouts")) ? carnet.aEnvoyer() : []);
 // Les deux versions sont prêtes d'avance : un téléphone refuse un partage lancé trop longtemps après l'appui.
-export async function preparerPoste(d) {
-  const ajouts = await ajoutsEnAttente();
-  return { ajouts, seul: await fichierPoste(d), avec: ajouts.length ? await fichierPoste(d, ajouts) : null };
+// Les changements de listes ne vont qu'à l'ordinateur qui fournit les réglages : ailleurs, ils se perdraient.
+export async function preparerPoste(d, vers = null) {
+  const l = vers || (await destination()), ajouts = l.id === (await lien()).id ? await ajoutsEnAttente() : [];
+  return { vers: l, ajouts, seul: await fichierPoste(d, [], l), avec: ajouts.length ? await fichierPoste(d, ajouts, l) : null };
 }
 export async function fichierAjouts(ajouts) {
   const d = { id: crypto.randomUUID(), signe: new Date().toISOString() };
   return json(d, await chiffrerPourPoste(await lien(), { v: 1, id: d.id, nature: "ajouts", cree: d.signe, ajouts: carnet.pourEnvoi(ajouts) }));
 }
-export async function fichierNotes(notes) {
+export async function fichierNotes(notes, vers = null) {
   const o = envoiNotes(notes);
-  return json({ id: o.id, signe: o.cree }, await chiffrerPourPoste(await lien(), o));
+  return json({ id: o.id, signe: o.cree }, await chiffrerPourPoste(vers || (await lien()), o));
 }
 // Depuis l'écran des listes : les ajouts seuls. Rend vrai si l'utilisateur confirme leur départ.
 export async function partagerAjouts(zone, dire) {
@@ -69,6 +72,7 @@ const fini = d => (d.nature === "interpellation" ? "terminé" : "signé");
 export const RETOURS = { partage: "", annule: "Envoi annulé. Le dossier reste à envoyer.", enregistre: "Ce téléphone ne partage pas ce fichier directement : il est enregistré dans les téléchargements. Joignez-le à un message.", refuse: "Ce téléphone ne partage pas les .odt. Importez le dossier sur votre poste : il refait la version modifiable." };
 const POIDS_COURRIEL = 5 * 1048576;
 
+const envoyeA = (d, nom) => ({ envoye: new Date().toISOString(), partage: null, partageVers: null, vers: [...new Set([...(d.vers || []), ...(nom ? [nom] : [])])] });
 // Envoi au poste, depuis la page du dossier ou la liste. prete : fichier déjà en préparation, car un téléphone
 // refuse un partage lancé trop longtemps après l'appui. Rend vrai si l'utilisateur confirme que le fichier est parti.
 async function envoyerAuPoste(zone, d, prete, dire) {
@@ -78,27 +82,29 @@ async function envoyerAuPoste(zone, d, prete, dire) {
   if (joindre === null && p.avec) return false;
   const f = joindre ? p.avec : p.seul;
   // Noté sans attendre (le partage doit suivre l'appui) : si l'application se verrouille, la question revient.
-  const note = noter({ partage: new Date().toISOString() }).catch(x => console.error(x));
+  const note = noter({ partage: new Date().toISOString(), partageVers: p.vers.nom || null }).catch(x => console.error(x));
   const r = await partager(f); dire(RETOURS[r]); await note;
   const oui = r !== "annule" && (await demander(zone, "Le fichier est-il bien parti ?", "Oui, il est parti"));
-  await noter(oui ? { envoye: new Date().toISOString(), partage: null } : { partage: null });
+  await noter(oui ? envoyeA(d, p.vers.nom || null) : { partage: null, partageVers: null });
   if (oui && joindre) await carnet.noterEnvoi(p.ajouts.map(a => a.id));
   return !!oui;
 }
+// « au poste », ou le nom des ordinateurs quand le dossier a pu partir vers plusieurs.
+const ditEnvoye = d => (d.vers?.length ? `Envoyé à ${d.vers.map(n => `« ${n} »`).join(" et ")} le ${dateFr(d.envoye)}` : `Envoyé au poste le ${dateFr(d.envoye)}`);
 const questionArchive = async (zone, d) => !!d.envoye || demander(zone, "Ce dossier n'a pas été envoyé au poste. L'archiver quand même ?", "Archiver");
 const questionEffacer = (zone, d) => demander(zone, d.envoye ? "Effacer ce dossier du téléphone ?" : "Ce dossier n'a pas été envoyé au poste. L'effacer quand même ?", "Effacer", { danger: true });
 
 const tuileDossier = (d, aller) => {
-  const b = el("button", { type: "button", classe: "tuile", "data-dossier": d.id }, [el("b", { texte: titre(d) }), el("small", { texte: `${sorte(d)} · ${procedureDe(d)} · ${fini(d)} le ${dateFr(d.signe)}` }), el("small", { texte: d.envoye ? `Envoyé au poste le ${dateFr(d.envoye)}` : "À envoyer au poste" })]);
+  const b = el("button", { type: "button", classe: "tuile", "data-dossier": d.id }, [el("b", { texte: titre(d) }), el("small", { texte: `${sorte(d)} · ${procedureDe(d)} · ${fini(d)} le ${dateFr(d.signe)}` }), el("small", { texte: d.envoye ? ditEnvoye(d) : "À envoyer au poste" })]);
   b.addEventListener("click", () => aller("dossier", d.id)); return b;
 };
 const parDate = (a, b) => !!a.envoye - !!b.envoye || b.signe.localeCompare(a.signe);
 
 export async function ecranDossiers(zone, { aller }) {
-  const tous = await dossiers.lister(), l = tous.filter(d => !d.archive).sort(parDate), archives = tous.length - l.length, e = etat();
+  const tous = await dossiers.lister(), l = tous.filter(d => !d.archive).sort(parDate), archives = tous.length - l.length, e = etat(), choix = await choixDestination(() => aller("dossiers"));
   const ligne = d => {
     let prete = null;
-    const preparer = () => { if (!prete) { prete = preparerPoste(d); prete.catch(() => {}); } return prete; };
+    const preparer = () => { if (!prete) { prete = preparerPoste(d, choix.vers); prete.catch(() => {}); } return prete; };
     return glissable(tuileDossier(d, aller), {
       surOuverture: c => { if (c > 0) preparer(); },
       droite: [{ nom: "envoyer-" + d.id, texte: "Envoyer", fn: async () => { if (await envoyerAuPoste(zone, d, preparer(), (t, rouge) => e.dire(t, rouge))) await aller("dossiers"); } }],
@@ -106,7 +112,7 @@ export async function ecranDossiers(zone, { aller }) {
         { nom: "supprimer-" + d.id, texte: "Supprimer", classe: "danger", fn: async () => { if (await questionEffacer(zone, d)) { await dossiers.retirer(d.id); await aller("dossiers"); } } }],
     });
   };
-  ajouter(zone, el("h1", { texte: "Dossiers à envoyer" }), e,
+  ajouter(zone, el("h1", { texte: "Dossiers à envoyer" }), ...(l.length ? choix.vue : []), e,
     l.length ? el("p", { classe: "aide", texte: "Glissez un dossier vers la droite pour l'envoyer, vers la gauche pour l'archiver ou le supprimer." }) : null,
     l.length ? el("div", { classe: "tuiles" }, l.map(ligne)) : el("p", { texte: archives ? "Aucun dossier en attente." : "Aucun dossier sur ce téléphone." }),
     archives ? bouton("archives", `Archives (${archives})`, () => aller("archives"), "sec") : null);
@@ -127,17 +133,24 @@ export async function ecranDossier(zone, { aller }, id) {
   const e = etat(), requisition = d.nature === "requisition", pv = d.nature === "interpellation", zCollegue = el("div"), consigne = "Choisissez votre messagerie, puis envoyez.";
   const dit = r => e.dire(RETOURS[r]);
   // Prêt d'avance : un téléphone refuse un partage lancé trop longtemps après l'appui.
-  const prete = preparerPoste(d); prete.catch(() => {});
-  const poids = el("p", { classe: "aide", "data-poids": "" });
-  prete.then(({ seul: f }) => {
+  let prete, choix;
+  const poids = el("p", { classe: "aide", "data-poids": "" }), zVers = el("div"), versPoste = bouton("poste", "", async () => { if (await envoyerAuPoste(zone, d, prete, (t, rouge) => e.dire(t, rouge))) await parti(); });
+  async function viser() {
+    choix = await choixDestination(viser); zVers.replaceChildren(...choix.vue);
+    versPoste.textContent = `Envoyer à ${choix.nom}`;
+    const p = preparerPoste(d, choix.vers); prete = p;
+    p.then(r => { if (p === prete) peser(r); }, () => {});
+  }
+  function peser({ seul: f }) {
     const trop = f.size > POIDS_COURRIEL;
     poids.className = trop ? "alerte" : "aide";
     poids.textContent = `Poids : ${(f.size / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} Mo.` + (trop ? ` Une messagerie peut le refuser. ${requisition && d.documents.length > 1 ? "Faites plutôt deux dossiers (« Corriger sur une copie »), ou vérifiez" : "Vérifiez"} l'arrivée sur le poste avant d'effacer.` : "");
-  }, () => {});
+  }
+  await viser();
   const noter = o => { Object.assign(d, o); return dossiers.ranger(d); };
   const parti = async () => {
-    if (!d.envoye) await noter({ envoye: new Date().toISOString(), partage: null });
-    if (await demander(zone, "Effacer ce dossier du téléphone ? Faites-le plutôt une fois l'import vérifié sur le poste.", "Effacer", { danger: true })) { await dossiers.retirer(d.id); return aller("dossiers"); }
+    if (!d.envoye) await noter(envoyeA(d, d.partageVers));
+    if (await demander(zone, `Effacer ce dossier du téléphone ? Faites-le plutôt une fois l'import vérifié sur le poste.${choix.plusieurs ? " Tant qu'il est ici, il peut encore partir vers un autre ordinateur." : ""}`, "Effacer", { danger: true })) { await dossiers.retirer(d.id); return aller("dossiers"); }
     await aller("dossier", d.id);
   };
   const voir = (nom, n) => { const vue = el("div"); return [bouton(nom, "Voir le document", async () => { if (vue.childElementCount) vue.replaceChildren(); else await afficherPdf(vue, depuisB64(documentsDe(d)[n].base64)).catch(() => e.dire("Le document n'a pas pu être affiché.", true)); }, "sec"), vue]; };
@@ -171,11 +184,10 @@ export async function ecranDossier(zone, { aller }, id) {
       }, "sec")), dit];
   }
   zone.append(el("h1", { texte: titre(d) }),
-    el("dl", {}, [["Document", sorte(d)], ["Procédure", procedureDe(d)], [pv ? "Terminé le" : "Signé le", dateFr(d.signe, true)], ["État", d.envoye ? `Envoyé au poste le ${dateFr(d.envoye)}` : "À envoyer au poste"]].flatMap(([t, v]) => [el("dt", { texte: t }), el("dd", { texte: v })])),
+    el("dl", {}, [["Document", sorte(d)], ["Procédure", procedureDe(d)], [pv ? "Terminé le" : "Signé le", dateFr(d.signe, true)], ["État", d.envoye ? ditEnvoye(d) : "À envoyer au poste"]].flatMap(([t, v]) => [el("dt", { texte: t }), el("dd", { texte: v })])),
     ...(requisition || pv ? [] : voir("relire", 0)), e,
-    ...(d.partage && !d.envoye ? [el("div", { classe: "alerte" }, [el("p", { texte: `Partage lancé le ${dateFr(d.partage, true)}. Le fichier est-il bien parti vers votre poste ?` }), bouton("deja-parti", "Oui, il est parti", parti), bouton("pas-parti", "Non", async () => { await noter({ partage: null }); await aller("dossier", d.id); }, "sec")])] : []),
-    el("h2", { texte: "À mon poste" }), el("p", { classe: "aide", texte: "Fichier chiffré que seul votre poste ouvre. " + consigne }), poids, el("div", { classe: "actions" }, [bouton("poste", "Envoyer à mon poste", async () => { if (await envoyerAuPoste(zone, d, prete, (t, rouge) => e.dire(t, rouge))) await parti();
-    }), d.envoye ? null : bouton("marquer", "Marquer comme envoyé", parti, "sec")].filter(Boolean)),
+    ...(d.partage && !d.envoye ? [el("div", { classe: "alerte" }, [el("p", { texte: `Partage lancé le ${dateFr(d.partage, true)}. Le fichier est-il bien parti vers ${choix.plusieurs && d.partageVers ? `« ${d.partageVers} »` : "votre poste"} ?` }), bouton("deja-parti", "Oui, il est parti", parti), bouton("pas-parti", "Non", async () => { await noter({ partage: null }); await aller("dossier", d.id); }, "sec")])] : []),
+    el("h2", { texte: choix.plusieurs ? "À l'un de mes ordinateurs" : "À mon poste" }), el("p", { classe: "aide", texte: (choix.plusieurs ? "Fichier chiffré que seul l'ordinateur choisi ouvre. " : "Fichier chiffré que seul votre poste ouvre. ") + consigne }), zVers, poids, el("div", { classe: "actions" }, [versPoste, d.envoye ? null : bouton("marquer", "Marquer comme envoyé", parti, "sec")].filter(Boolean)),
     ...(pv ? [] : requisition ? [el("h2", { texte: d.famille !== "environnement" ? (d.documents.length > 1 ? "Aux destinataires" : "Au destinataire") : d.documents.length > 1 ? "Aux organismes requis" : "À l'organisme requis" }), el("p", { classe: "aide", texte: "Un envoi par document : le PDF signé, en clair. Vérifiez bien l'adresse." }), ...d.documents.map(parOrganisme)]
       : [el("h2", { texte: "À la personne concernée" }), el("p", { classe: "aide", texte: "Le PDF signé, en clair. Vérifiez bien l'adresse." }), ...envoi(0, "", "Son adresse", d.pre.mail || "", (t, rouge) => e.dire(t, rouge))]),
     el("h2", { texte: "À un collègue" }), el("p", { classe: "aide", texte: "Fichier chiffré à importer sur son poste, avec un code propre à ce fichier." }), zCollegue, el("div", { classe: "actions" }, bouton("collegue", "Préparer pour un collègue", async () => {

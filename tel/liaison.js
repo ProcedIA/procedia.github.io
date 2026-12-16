@@ -1,42 +1,101 @@
-// Liaison au poste et pack de réglages, gardés dans le coffre du téléphone.
+// Ordinateurs reliés et pack de réglages, gardés dans le coffre du téléphone.
+// Le principal (clé « lien ») fournit les réglages ; les autres (« autres-liens ») ne font que recevoir.
 import { lire, ecrire, effacer } from "/js/stockage.js";
 import { appliquer, purger } from "./carnet.js";
-import { lireQr, codeConfirmation, ouvrirPack } from "/js/terrain/liaison.js";
+import { lireQr, codeConfirmation, ouvrirPack, nomOrdinateur } from "/js/terrain/liaison.js";
 
 export const lien = () => lire("lien");
+// Tous les ordinateurs reliés, le principal d'abord.
+export async function liens() {
+  const p = await lien();
+  return p ? [p, ...((await lire("autres-liens")) || []).filter(l => l.id !== p.id)] : [];
+}
+const garderAutres = l => ecrire("autres-liens", l);
+export const nomDe = l => l?.nom || "Mon poste";
 // Pack en place, complété par les ajouts faits sur ce téléphone.
 export const pack = async () => { const p = await lire("pack"); return p ? appliquer(p) : p; };
-// Un poste trop ancien ignorerait les ajouts sans le dire : ils ne partent que si son pack annonce qu'il les attend.
-export const accepteAjouts = p => Array.isArray(p?.accepte) && p.accepte.includes("ajouts");
-export const accepteNotes = p => Array.isArray(p?.accepte) && p.accepte.includes("notes");
-
-export async function examinerLiaison(texte) {
-  const l = lireQr(texte), actuel = await lien();
-  return { lien: l, code: await codeConfirmation(l), deja: !!actuel && actuel.id !== l.id };
+// Un ordinateur trop ancien ignorerait les ajouts ou les notes sans le dire : ils ne partent que s'il annonce les attendre,
+// dans le pack qu'il a envoyé, sinon dans son QR code. quoi : « ajouts » ou « notes » ; l : le principal sans précision.
+export async function accepte(quoi, l = null) {
+  const o = l || (await lien()), p = await lire("pack"), principal = (await lien())?.id === o?.id;
+  const dit = (principal && p && (!p.de || p.de === o.id) && p.accepte) || o?.accepte;
+  return Array.isArray(dit) && dit.includes(quoi);
 }
 
-// Autre liaison : les réglages de l'ancien poste partent, les dossiers et le brouillon restent.
+// Ordinateur vers qui partent les dossiers et les notes : le dernier choisi, sinon le principal.
+export async function destination() {
+  const l = await liens(), id = l.length > 1 ? await lire("destination") : null;
+  return l.find(x => x.id === id) || l[0] || null;
+}
+export const choisirDestination = id => ecrire("destination", id);
+
+export async function examinerLiaison(texte) {
+  const l = lireQr(texte), tous = await liens();
+  return { lien: l, code: await codeConfirmation(l), deja: tous.length > 0 && !tous.some(x => x.id === l.id), ordinateurs: tous };
+}
+
+// Deux ordinateurs ne portent jamais le même nom : on ne saurait pas vers lequel on envoie.
+function nomLibre(nom, pris) {
+  const voulu = nomOrdinateur(nom) || "Ordinateur", deja = new Set(pris.map(l => nomDe(l).toLowerCase()));
+  let n = voulu;
+  for (let i = 2; deja.has(n.toLowerCase()); i++) n = `${voulu} (${i})`;
+  return n;
+}
+// Remplace le principal : ses réglages partent, les dossiers et le brouillon restent.
 export async function relier(l) {
-  const actuel = await lien();
+  const [actuel, ...autres] = await liens();
   if (!actuel || actuel.id !== l.id) await effacer("pack");
-  await ecrire("lien", l);
+  await ecrire("lien", autres.length && l.nom ? { ...l, nom: nomLibre(l.nom, autres) } : l);
+}
+// Ordinateur en plus, ou à la place d'un autre qui n'est pas le principal : les réglages restent.
+export async function relierEnPlus(l, { remplace = null } = {}) {
+  const [p, ...autres] = await liens();
+  if (!p) return relier(l);
+  if (l.id === p.id) return;
+  if (!p.nom) { p.nom = nomDe(p); await ecrire("lien", p); }   // à deux, chacun a un nom
+  const reste = autres.filter(x => x.id !== l.id && x.id !== remplace);
+  await garderAutres([...reste, { ...l, nom: nomLibre(l.nom || "Autre ordinateur", [p, ...reste]) }]);
+}
+export async function renommer(id, nom) {
+  const tous = await liens(), neuf = nomLibre(nom, tous.filter(l => l.id !== id));
+  if (tous[0]?.id === id) await ecrire("lien", { ...tous[0], nom: neuf });
+  else await garderAutres(tous.slice(1).map(l => (l.id === id ? { ...l, nom: neuf } : l)));
+}
+export async function retirerLien(id) { const [, ...autres] = await liens(); await garderAutres(autres.filter(l => l.id !== id)); }
+// Les réglages viendront de cet ordinateur. Ceux en place servent jusqu'à son premier pack.
+export async function rendrePrincipal(id) {
+  const tous = await liens(), neuf = tous.find(l => l.id === id);
+  if (!neuf || neuf === tous[0]) return;
+  const p = await lire("pack"), vient = p && (!p.de || p.de === tous[0].id), ancien = { ...tous[0], nom: nomDe(tous[0]), ...(vient && p.accepte ? { accepte: p.accepte } : {}) };
+  if (vient && !p.de) await ecrire("pack", { ...p, de: tous[0].id });
+  // L'ancien d'abord : interrompu entre les deux, aucun ordinateur n'est perdu.
+  await garderAutres([ancien, ...tous.slice(1)]);
+  await ecrire("lien", neuf);
 }
 
 export async function examinerPack(texte) {
-  const l = await lien();
+  const [l, ...autres] = await liens();
   if (!l) throw new Error("pas-relie");
-  const { objet, creeLe } = await ouvrirPack(l, texte);
+  let ouvert;
+  try { ouvert = await ouvrirPack(l, texte); } catch (e) {
+    if (e.message === "autre-telephone" && autres.some(x => x.id === JSON.parse(texte).liaison)) throw new Error("pas-principal");
+    throw e;
+  }
+  const { objet, creeLe } = ouvert;
   if (!objet || typeof objet !== "object") throw new Error("fichier-illisible");
   if (objet.v !== 1) throw new Error("version-inconnue");
   if (!objet.modele || typeof objet.modele.pdf !== "string" || !objet.modele.meta || !Array.isArray(objet.fiches) || Number.isNaN(Date.parse(creeLe))) throw new Error("fichier-illisible");
   const actuel = await pack();
-  return { objet, creeLe, plusAncien: !!actuel && Date.parse(creeLe) < Date.parse(actuel.creeLe) };
+  // Les dates de deux ordinateurs ne se comparent pas : un pack n'est « plus ancien » que face au même.
+  return { objet, creeLe, de: l.id, plusAncien: !!actuel && (!actuel.de || actuel.de === l.id) && Date.parse(creeLe) < Date.parse(actuel.creeLe) };
 }
 
 export async function importerPack(texte, { ancien = false } = {}) {
   const p = typeof texte === "string" ? await examinerPack(texte) : texte;
   if (p.plusAncien && !ancien) throw new Error("plus-ancien");
-  await ecrire("pack", { ...p.objet, creeLe: p.creeLe });
+  await ecrire("pack", { ...p.objet, creeLe: p.creeLe, de: p.de });
+  const l = await lien(), nom = nomOrdinateur(p.objet.ordinateur);
+  if (nom && (!l.nom || l.nom === nomDe(null))) await renommer(l.id, nom);   // relié avant que le QR code ne porte un nom
   await purger(p.objet);
 }
 
@@ -45,6 +104,7 @@ export const MESSAGES = {
   "fichier-illisible": "Ce fichier n'est pas un pack de Procédia.",
   "version-inconnue": "Le poste et le téléphone n'ont pas la même version. Mettez à jour les deux, puis refaites le pack.",
   "autre-telephone": "Ce pack a été fait pour un autre téléphone. Sur le poste, choisissez ce téléphone puis renvoyez le pack.",
+  "pas-principal": "Ce pack ne vient pas de l'ordinateur qui fournit vos réglages. Pour en changer : Réglages du téléphone › Mes ordinateurs.",
   "fichier-modifie": "Ce pack est abîmé ou a été modifié. Renvoyez-le depuis le poste.",
   "trop-gros": "Ce fichier est trop gros.", "pas-relie": "Reliez d'abord ce téléphone à votre poste.",
   "navigateur-trop-ancien": "Ce téléphone est trop ancien pour ouvrir le pack : mettez à jour son système ou son navigateur.",

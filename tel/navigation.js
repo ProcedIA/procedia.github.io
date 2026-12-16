@@ -8,6 +8,7 @@ import { aPartager } from "./dossiers.js";
 import { brancherBrouillon, oublier, derniereSaisie } from "./brouillon.js";
 import { ecranCreation, ecranCode } from "./code-ui.js";
 import { ecranLiaison } from "./liaison-ui.js";
+import { ecranOrdinateurs } from "./ordinateurs.js";
 import { ecranPack } from "./pack-ui.js";
 import { ecranAccueil, ecranSites, ecranReglages } from "./accueil.js";
 import { ecranFiches, ecranFiche } from "./fiches.js";
@@ -19,12 +20,12 @@ import { ecranNotes, ecranNote } from "./notes.js";
 import { ecranListes, ecranListe, ecranEntree } from "./carnet-ui.js";
 import { ecranDossiers, ecranArchives, ecranDossier } from "./envois.js";
 
-const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, listes: ecranListes, liste: ecranListe, entree: ecranEntree, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, "req-famille": ecranFamille, "req-saisie": ecranSaisie, pv: ecranPv, notes: ecranNotes, note: ecranNote, dossiers: ecranDossiers, archives: ecranArchives, dossier: ecranDossier };
+const ECRANS = { liaison: ecranLiaison, ordinateurs: ecranOrdinateurs, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, listes: ecranListes, liste: ecranListe, entree: ecranEntree, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, "req-famille": ecranFamille, "req-saisie": ecranSaisie, pv: ecranPv, notes: ecranNotes, note: ecranNote, dossiers: ecranDossiers, archives: ecranArchives, dossier: ecranDossier };
 
 // Écrans de saisie, et la case où chacun garde la sienne.
 const SAISIES = { attestation: "attestation", "req-saisie": "requisition", pv: "pv", note: "note" };
 // Écran du dessus, pour le bouton Retour. Sans mention : l'accueil.
-const PARENTS = { note: "notes", "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", liaison: "reglages" };
+const PARENTS = { note: "notes", "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", ordinateurs: "reglages", liaison: "ordinateurs" };
 const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
 
 export function monter(racine) {
@@ -59,7 +60,7 @@ export function monter(racine) {
     if (!estOuvert()) return ecranVerrou();
     const relie = !!(await lien()), pret = relie && !!(await pack());
     if (nom !== "liaison" && !relie) nom = "liaison";
-    else if (!["liaison", "pack"].includes(nom) && !pret) nom = "pack";
+    else if (!["liaison", "ordinateurs", "pack"].includes(nom) && !pret) nom = "pack";
     if (!estOuvert()) return;   // verrouillé entre-temps : la page du code est déjà là
     return poser(nom, ECRANS[nom], arg, pret);
   }

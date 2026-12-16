@@ -1,6 +1,6 @@
 // Listes du téléphone : voir, ajouter, corriger ; et proposer, pendant une saisie, de garder ce qui vient d'être tapé.
 import { el, ajouter, bouton, champ, etat, demander } from "./ui.js";
-import { pack, accepteAjouts } from "./liaison.js";
+import { pack, accepte, liens, nomDe } from "./liaison.js";
 import * as carnet from "./carnet.js";
 import { partagerAjouts } from "./envois.js";
 import { LISTES, cleDe, libelleDe, listeDuPack } from "/js/terrain/ajouts.js";
@@ -9,14 +9,14 @@ const detail = (liste, v) => (typeof v === "string" ? "" : [v.langues, v.envoi, 
 const trier = (liste, l) => l.sort((a, b) => libelleDe(liste, a).localeCompare(libelleDe(liste, b), "fr"));
 
 export async function ecranListes(zone, { aller }) {
-  const p = await pack(), attente = await carnet.aEnvoyer(), e = etat();
+  const p = await pack(), attente = await carnet.aEnvoyer(), l = await liens(), recoit = await accepte("ajouts"), e = etat();
   const tuile = k => {
     const n = listeDuPack(p, k).length, b = el("button", { type: "button", classe: "tuile", "data-liste": k }, [el("b", { texte: LISTES[k].titre }), el("small", { texte: n ? `${n} enregistré${n > 1 ? "s" : ""}` : "Aucun" })]);
     b.addEventListener("click", () => aller("liste", k)); return b;
   };
   ajouter(zone, el("h1", { texte: "Listes" }), el("p", { classe: "aide", texte: "Les listes de votre pack. Vous pouvez les compléter ici : un nouveau pack n'efface pas vos ajouts." }),
     el("div", { classe: "tuiles" }, Object.keys(LISTES).filter(k => listeDuPack(p, k)).map(tuile)),
-    attente.length ? el("div", { classe: "info" }, accepteAjouts(p) ? [el("p", { texte: `${attente.length} changement${attente.length > 1 ? "s" : ""} pas encore envoyé${attente.length > 1 ? "s" : ""} au poste. Vous y choisirez ceux à garder.` }), bouton("envoyer-ajouts", "Envoyer mes ajouts au poste", async () => { if (await partagerAjouts(zone, (t, rouge) => e.dire(t, rouge))) await aller("listes"); })]
+    attente.length ? el("div", { classe: "info" }, recoit ? [el("p", { texte: `${attente.length} changement${attente.length > 1 ? "s" : ""} pas encore envoyé${attente.length > 1 ? "s" : ""} au poste. Vous y choisirez ceux à garder.` }), bouton("envoyer-ajouts", l.length > 1 ? `Envoyer mes ajouts à « ${nomDe(l[0])} »` : "Envoyer mes ajouts au poste", async () => { if (await partagerAjouts(zone, (t, rouge) => e.dire(t, rouge))) await aller("listes"); })]
       : [el("p", { texte: "Pour envoyer vos ajouts au poste, mettez-y Procédia à jour, puis renvoyez un pack sur ce téléphone." })]) : null, e);
 }
 

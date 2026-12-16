@@ -20,6 +20,6 @@ export async function ecranPack(zone, { aller }) {
     el("p", { texte: "Ouvrez le message reçu, enregistrez la pièce jointe dans les fichiers du téléphone, puis choisissez-la ici." }),
     actuel ? el("p", { classe: "aide", texte: `Pack en place : ${dateFr(actuel.creeLe, true)}.` }) : null,
     e, el("div", { classe: "actions" }, [bouton("choisir", "Choisir le fichier du pack", async () => recevoir(await choisirFichier(".json,application/json,text/plain"))),
-      actuel ? null : bouton("relier", "Relier à un autre poste", () => aller("liaison"), "lien")]));
+      actuel ? null : bouton("relier", "Mes ordinateurs", () => aller("ordinateurs"), "lien")]));
   zone.recevoirPack = recevoir;
 }
