@@ -83,3 +83,19 @@ details{background:var(--carte);border-radius:var(--rayon-petit);padding:4px 14p
 details[open]{padding-bottom:14px}
 summary{min-height:44px;padding:9px 0;cursor:pointer;font-weight:600}
 summary small{display:block;font-weight:400;color:var(--texte-2);font-size:14px}
+
+/* PV d'interpellation : questionnaire commun au poste et au téléphone */
+.pvi{min-width:0;margin-top:16px;overflow-wrap:anywhere;scroll-margin-top:80px}
+.pvi h2:focus{outline:none}
+.pvi-etapes{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 8px;padding:0}
+.pvi-etapes button{font:inherit;font-weight:700;width:40px;min-width:40px;height:40px;min-height:40px;padding:0;border:1px solid var(--bord);border-radius:50%;background:transparent;color:var(--texte);cursor:pointer}
+.pvi-etapes [aria-current]{background:var(--accent);color:var(--sur-accent);border-color:var(--accent)}
+.pvi-champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 24px;align-items:end}
+.pvi-champs>div{min-width:0}.pvi-large{grid-column:1/-1}
+.pvi-champs label small,.pvi-case small{display:block;font-weight:400;color:var(--texte-2);font-size:13px}
+label.pvi-case{display:flex;gap:10px;align-items:flex-start;margin:18px 0 6px;font-weight:400;cursor:pointer}
+.pvi-case input{flex:none;margin-top:3px}.pvi-case span{min-width:0}
+.pvi-manques{border-left:4px solid var(--rouge);padding:4px 14px;margin:12px 0}
+button.pvi-lien{font:inherit;background:none;border:0;min-height:0;width:auto;padding:4px 0;color:var(--accent);text-align:left;text-decoration:underline;cursor:pointer}
+.pvi-apercu{border:1px solid var(--bord);border-radius:10px;padding:4px 18px 12px;margin:14px 0}
+.pvi-apercu h3{font-size:16px;margin:16px 0 6px}.pvi-apercu p{margin:6px 0}

@@ -2,6 +2,7 @@
 // Partagé par le poste et le téléphone. Tout dossier reçu passe par controlerDossier avant d'être montré ou rangé.
 import { CADRES } from "../requisitions/cadres.js";
 import { CATEGORIES_ATT, CATEGORIE_PAR_TYPE } from "../requisitions/categories-att.js";
+import { controlerSaisie, titrePv } from "../pv-interpellation/regles.js";
 
 const CHAMPS = ["presta", "adresse", "mail", "tel", "statut", "type", "txt", "date", "heure", "fin", "ref", "pages", "lieu", "gavType", "expType",
   "jur", "autorite", "service", "sign", "faitA", "dateDoc"];
@@ -37,7 +38,7 @@ export function figerDossier(d, { nom, base64 }) {
 }
 
 // Un document signé ne se modifie pas : la correction repart d'un nouveau dossier, à signer de nouveau.
-export const corrigerDossier = d => (d.nature === "requisition"
+export const corrigerDossier = d => (d.nature === "interpellation" ? nouveauDossierPv(d.pre) : d.nature === "requisition"
   ? nouveauDossierRequisition(d.famille, d.pre, d.documents.map(x => ({ org: x.org, reception: null, pdf: null })))
   : { ...nouveauDossier(d.pre), categorie: d.categorie });
 
@@ -49,9 +50,14 @@ export function figerDossierRequisition(d, documents) {
   if (d.etat !== "brouillon") throw new Error("deja-signe");
   return { ...d, documents, etat: "signe", signe: new Date().toISOString() };
 }
-export const documentsDe = d => (d.nature === "requisition" ? d.documents.map(x => x.pdf) : [d.pdf]);
-export const titreDossier = d => (d.nature === "requisition" ? [d.pre.nom.toUpperCase(), d.pre.prenom].filter(Boolean).join(" ") : d.pre.presta.split(",")[0]) || "(sans nom)";
-export const procedureDe = d => (d.nature === "requisition" ? [d.pre.code, d.pre.pv, d.pre.annee].filter(Boolean).join("/") : d.pre.ref);
+// PV d'interpellation : la saisie seule, sans PDF ni signature. « signe » porte la date où elle a été terminée.
+export function nouveauDossierPv(saisie) {
+  const quand = new Date().toISOString();
+  return { v: 1, id: nouvelId(), nature: "interpellation", cree: quand, signe: quand, pre: { ...saisie }, etat: "signe" };
+}
+export const documentsDe = d => (d.nature === "interpellation" ? [] : d.nature === "requisition" ? d.documents.map(x => x.pdf) : [d.pdf]);
+export const titreDossier = d => (d.nature === "interpellation" ? titrePv(d.pre) : d.nature === "requisition" ? [d.pre.nom.toUpperCase(), d.pre.prenom].filter(Boolean).join(" ") : d.pre.presta.split(",")[0]) || "(sans nom)";
+export const procedureDe = d => (d.nature !== "attestation" ? [d.pre.code, d.pre.pv, d.pre.annee].filter(Boolean).join("/") : d.pre.ref);
 
 const iso = v => typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v));
 
@@ -99,9 +105,13 @@ function controlerRequisition(o) {
 }
 
 export function controlerDossier(o) {
-  if (!o || typeof o !== "object" || o.v !== 1 || !["attestation", "requisition"].includes(o.nature) || !o.pre || typeof o.pre !== "object") refuser();
+  if (!o || typeof o !== "object" || o.v !== 1 || !["attestation", "requisition", "interpellation"].includes(o.nature) || !o.pre || typeof o.pre !== "object") refuser();
   if (typeof o.id !== "string" || !/^[\w-]{8,60}$/.test(o.id) || !iso(o.cree) || !iso(o.signe)) refuser();
   if (o.nature === "requisition") return controlerRequisition(o);
+  if (o.nature === "interpellation") {
+    let pre; try { pre = controlerSaisie(o.pre); } catch { refuser(); }
+    return { v: 1, id: o.id, nature: o.nature, cree: o.cree, signe: o.signe, pre, etat: "signe" };
+  }
   if (!CATEGORIES_ATT.some(c => c.id === o.categorie) || !Object.hasOwn(CATEGORIE_PAR_TYPE, o.pre.type)) refuser();
   const pre = textes(o.pre, CHAMPS, MAX_TEXTE);
   jour(pre.date); jour(pre.dateDoc);

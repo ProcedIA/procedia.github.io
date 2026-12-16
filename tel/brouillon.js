@@ -3,7 +3,7 @@
 import { lire, ecrire, effacer, estOuvert } from "/js/stockage.js";
 import { avantVerrou, surEffacement } from "./verrou.js";
 
-const CLES = { attestation: "brouillon", requisition: "brouillon-req" }, DERNIERE = "brouillon-dernier";
+const CLES = { attestation: "brouillon", requisition: "brouillon-req", pv: "brouillon-pv" }, DERNIERE = "brouillon-dernier";
 const cases = Object.fromEntries(Object.entries(CLES).map(([nature, cle]) => [nature, creerCase(nature, cle)]));
 
 function creerCase(nature, cle) {

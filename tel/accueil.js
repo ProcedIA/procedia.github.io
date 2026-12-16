@@ -15,7 +15,7 @@ let video = null;
 const adresseVideo = () => (video ||= fetch("/img/accueil.mp4").then(r => { if (!r.ok) throw new Error("video"); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { video = null; throw e; }));
 
 export async function ecranAccueil(zone, { aller }) {
-  const p = await pack(), n = await aEnvoyer(), b = await reprendre(), r = await reprendre("requisition"), maj = majPrete();
+  const p = await pack(), n = await aEnvoyer(), b = await reprendre(), r = await reprendre("requisition"), pv = await reprendre("pv"), maj = majPrete();
   const film = el("video", { muted: true, loop: true, playsInline: true, poster: "/img/oeil.jpg", tabIndex: -1, "aria-hidden": "true" });
   let quitte = false;
   adresseVideo().then(u => { if (quitte) return; film.src = u; return reglerVideoAccueil(film, true); }).catch(e => console.error(e));   // sans vidéo, l'image reste
@@ -24,6 +24,7 @@ export async function ecranAccueil(zone, { aller }) {
     el("div", { classe: "tuiles" }, [
       tuile("attestation", "Attestation de mission", b ? "Reprendre la saisie en cours" : "Remplir, signer, envoyer", () => aller("attestation")),
       tuile("requisitions", "Réquisitions", r ? "Reprendre la saisie en cours" : "Environnement : banques, mairie, fournisseurs…", () => aller("requisitions")),
+      tuile("pv", "PV d'interpellation", pv ? "Reprendre la saisie en cours" : "Interpellation et mise à disposition", () => aller("pv")),
       tuile("dossiers", "Dossiers à envoyer", n ? `${n} à envoyer` : "Rien en attente", () => aller("dossiers")),
       tuile("fiches", "Actes réflexes", `${p.fiches.length} fiche${p.fiches.length > 1 ? "s" : ""}, trames et mémos compris`, () => aller("fiches", true)),
       tuile("sites", "Sites", "Accès rapides", () => aller("sites")),

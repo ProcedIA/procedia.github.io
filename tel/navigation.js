@@ -13,12 +13,13 @@ import { ecranFiches, ecranFiche } from "./fiches.js";
 import { ecranFrais } from "./frais.js";
 import { ecranAttestation } from "./attestation.js";
 import { ecranRequisitions } from "./requisitions.js";
+import { ecranPv } from "./pv-interpellation.js";
 import { ecranDossiers, ecranDossier } from "./envois.js";
 
-const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, dossiers: ecranDossiers, dossier: ecranDossier };
+const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, pv: ecranPv, dossiers: ecranDossiers, dossier: ecranDossier };
 
 // Écrans de saisie, et la case où chacun garde la sienne.
-const SAISIES = { attestation: "attestation", requisitions: "requisition" };
+const SAISIES = { attestation: "attestation", requisitions: "requisition", pv: "pv" };
 // Écran du dessus, pour le bouton Retour. Sans mention : l'accueil.
 const PARENTS = { fiche: "fiches", dossier: "dossiers", pack: "reglages", liaison: "reglages" };
 const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
