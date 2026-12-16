@@ -1,0 +1,50 @@
+/* Téléphone : une main, grands boutons, rien ne déborde dès 360 px. */
+:root{color-scheme:light dark;--fond:#fff;--carte:#f6f6f6;--bord:#ddd;--texte:#161616;--texte-2:#555;--accent:#000091;--accent-fond:#e3e3fd;--sur-accent:#fff;--rouge:#c9191e;--vert:#18753c;--champ:#eee}
+@media (prefers-color-scheme:dark){:root{--fond:#161616;--carte:#1e1e1e;--bord:#3a3a3a;--texte:#eee;--texte-2:#a8a8b3;--accent:#8585f6;--accent-fond:#2a2a5a;--sur-accent:#161616;--rouge:#ff5655;--vert:#3fb27f;--champ:#2a2a2a}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fond);color:var(--texte);font:17px/1.45 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
+#app{min-height:100dvh;max-width:720px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+#app *{min-width:0}
+img,canvas,video{max-width:100%}
+h1{font-size:25px;line-height:1.2;margin:8px 0 14px}
+h2{font-size:19px;line-height:1.3;margin:24px 0 10px}
+p{margin:10px 0}
+a{color:var(--accent)}
+[hidden]{display:none!important}
+.tete{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:48px}
+.aide{color:var(--texte-2);font-size:15px}
+.etat{min-height:1.4em}
+.erreur{color:var(--rouge)}
+.alerte{border-left:4px solid var(--rouge);background:var(--carte);padding:10px 12px;margin:12px 0}
+.info{border-left:4px solid var(--accent);background:var(--carte);padding:10px 12px;margin:12px 0}
+button,.btn{font:inherit;font-weight:600;min-height:50px;padding:11px 16px;border:0;border-radius:8px;background:var(--accent);color:var(--sur-accent);cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation}
+button:disabled{opacity:.45}
+button.sec{background:var(--accent-fond);color:var(--texte)}
+button.danger{background:transparent;color:var(--rouge);border:1px solid var(--rouge)}
+button.lien{background:none;color:var(--accent);padding:8px 4px;min-height:44px;text-align:left}
+.actions{display:flex;flex-direction:column;gap:10px;margin:18px 0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+label{display:block;font-weight:600;font-size:15px;margin:14px 0 5px}
+input,select,textarea{font:inherit;width:100%;max-width:100%;min-height:50px;padding:10px 12px;border:1px solid var(--bord);border-radius:8px;background:var(--champ);color:var(--texte);-webkit-appearance:none;appearance:none}
+input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;-webkit-appearance:auto;appearance:auto;margin:2px 0 0}
+textarea{min-height:90px}
+.deux{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.tuiles{display:grid;gap:10px;margin:14px 0}
+.tuile{display:block;width:100%;text-align:left;background:var(--carte);color:var(--texte);border:1px solid var(--bord);border-radius:10px;padding:15px 16px;text-decoration:none;font-weight:400}
+.tuile b{display:block;font-size:18px}
+.tuile small{display:block;color:var(--texte-2);font-size:14px}
+.code-affiche{font:700 30px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;margin:12px 0;user-select:text;-webkit-user-select:text}
+.camera{width:100%;max-height:60vh;background:#000;border-radius:10px;object-fit:cover}
+.fiche{overflow-wrap:anywhere}
+.fiche .defile{overflow-x:auto}
+.fiche table{border-collapse:collapse;width:100%}
+.fiche td,.fiche th{border:1px solid var(--bord);padding:6px}
+.etape{display:flex;gap:12px;align-items:flex-start;font-weight:400;font-size:17px;padding:10px 0;margin:0;border-bottom:1px solid var(--bord)}
+.etape:has(:checked) span{opacity:.5;text-decoration:line-through}
+.page-pdf{display:block;width:100%;height:auto;margin:0 0 12px;border:1px solid var(--bord);background:#fff}
+.signature{display:block;width:100%;height:230px;background:#fff;border:2px dashed var(--texte-2);border-radius:10px;touch-action:none}
+.total{font-size:30px;font-weight:700}
+dl{display:grid;grid-template-columns:minmax(0,110px) minmax(0,1fr);gap:6px 12px;margin:12px 0}
+dt{color:var(--texte-2)}dd{margin:0}
+dialog{width:min(440px,calc(100vw - 32px));border:1px solid var(--bord);border-radius:12px;background:var(--fond);color:var(--texte);padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.5)}

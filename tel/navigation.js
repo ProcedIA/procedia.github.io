@@ -1,0 +1,54 @@
+// Enchaînement des écrans. Un seul écran à la fois ; au verrouillage, tout est retiré de la page.
+import { el, bouton } from "./ui.js";
+import { existe, surVerrou, verrouiller } from "./verrou.js";
+import { estOuvert } from "/js/stockage.js";
+import { lien, pack } from "./liaison.js";
+import { aPartager } from "./dossiers.js";
+import { brancherBrouillon, reprendre, oublier } from "./brouillon.js";
+import { ecranCreation, ecranCode } from "./code-ui.js";
+import { ecranLiaison } from "./liaison-ui.js";
+import { ecranPack } from "./pack-ui.js";
+import { ecranAccueil, ecranSites, ecranReglages } from "./accueil.js";
+import { ecranFiches, ecranFiche } from "./fiches.js";
+import { ecranFrais } from "./frais.js";
+import { ecranAttestation } from "./attestation.js";
+import { ecranDossiers, ecranDossier } from "./envois.js";
+
+const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, dossiers: ecranDossiers, dossier: ecranDossier };
+
+export function monter(racine) {
+  let quitter = null, passage = 0, nomCourant = "";
+  const ctx = { aller, recommencer: ecranVerrou, nom: () => nomCourant };
+
+  async function poser(nom, fn, arg) {
+    const n = ++passage;
+    try { quitter?.(); } catch (e) { console.error(e); }
+    quitter = null; nomCourant = nom;
+    const zone = el("main", { "data-ecran": nom });
+    racine.replaceChildren(...(estOuvert() ? [el("div", { classe: "tete" }, [el("span"), bouton("verrouiller", "Verrouiller", verrouiller, "lien")])] : []), zone);
+    window.scrollTo(0, 0);
+    let q;
+    try { q = await fn(zone, ctx, arg); } catch (e) { console.error(e); if (n === passage) issue(zone, nom); }
+    // Écran quitté pendant qu'il se préparait : sa caméra ou ses adresses temporaires sont rendues aussitôt.
+    if (typeof q === "function") { if (n === passage) quitter = q; else q(); }
+  }
+  // Un écran qui échoue laisse toujours une sortie : les dossiers signés doivent rester accessibles.
+  function issue(zone, nom) {
+    zone.replaceChildren(el("h1", { texte: "Cet écran n'a pas pu s'ouvrir" }), el("p", { classe: "erreur", texte: "Vos dossiers signés sont toujours là." }), el("div", { classe: "actions" }, estOuvert() ? [
+      bouton("issue-accueil", "Accueil", () => aller("accueil")), bouton("issue-dossiers", "Dossiers signés", () => aller("dossiers"), "sec"), bouton("issue-pack", "Importer un nouveau pack", () => aller("pack"), "sec"),
+      nom === "attestation" ? bouton("issue-effacer", "Effacer la saisie en cours", async () => { await oublier(); await aller("attestation"); }, "danger") : null] : bouton("issue-code", "Réessayer", ecranVerrou)));
+  }
+  async function aller(nom, arg) {
+    if (!estOuvert()) return ecranVerrou();
+    if (nom !== "liaison" && !(await lien())) nom = "liaison";
+    else if (!["liaison", "pack"].includes(nom) && !(await pack())) nom = "pack";
+    if (!estOuvert()) return;   // verrouillé entre-temps : la page du code est déjà là
+    return poser(nom, ECRANS[nom], arg);
+  }
+  // Après l'ouverture : la saisie en cours, sinon l'envoi dont on n'a pas dit s'il était parti, sinon l'accueil.
+  const suite = async () => { if (await reprendre()) return aller("attestation"); const d = await aPartager(); return d ? aller("dossier", d.id) : aller("accueil"); };
+  async function ecranVerrou() { return (await existe()) ? poser("code", ecranCode, null) : poser("creation", ecranCreation, null); }
+  ctx.suite = suite;
+  const retirer = [brancherBrouillon(), surVerrou(() => { racine.replaceChildren(); ecranVerrou().catch(e => console.error(e)); })];
+  return { aller, demarrer: ecranVerrou, nom: () => nomCourant, demonter: () => { try { quitter?.(); } catch { /* déjà quitté */ } retirer.forEach(f => f()); racine.replaceChildren(); } };
+}
