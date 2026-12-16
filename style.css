@@ -1,9 +1,9 @@
 /* Téléphone : une main, grands boutons, rien ne déborde dès 360 px. */
-:root{color-scheme:light dark;--fond:#fff;--carte:#f6f6f6;--bord:#ddd;--texte:#161616;--texte-2:#555;--accent:#000091;--accent-fond:#e3e3fd;--sur-accent:#fff;--rouge:#c9191e;--vert:#18753c;--champ:#eee}
-@media (prefers-color-scheme:dark){:root{--fond:#161616;--carte:#1e1e1e;--bord:#3a3a3a;--texte:#eee;--texte-2:#a8a8b3;--accent:#8585f6;--accent-fond:#2a2a5a;--sur-accent:#161616;--rouge:#ff5655;--vert:#3fb27f;--champ:#2a2a2a}}
+:root{color-scheme:light dark;--rayon:18px;--rayon-petit:10px;--ombre:0 1px 2px rgba(20,24,60,.06),0 10px 30px rgba(20,24,60,.08);--fond:#f3f4f9;--carte:#fff;--bord:#e1e3ee;--texte:#161616;--texte-2:#555;--accent:#000091;--accent-fond:#e3e3fd;--sur-accent:#fff;--rouge:#c9191e;--vert:#18753c;--champ:#eef0f7}
+@media (prefers-color-scheme:dark){:root{--ombre:0 1px 2px rgba(0,0,0,.35),0 10px 30px rgba(0,0,0,.28);--fond:#131318;--carte:#1c1c26;--bord:#30303f;--texte:#eee;--texte-2:#a8a8b3;--accent:#8585f6;--accent-fond:#2a2a5a;--sur-accent:#161616;--rouge:#ff5655;--vert:#3fb27f;--champ:#262632}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--fond);color:var(--texte);font:17px/1.45 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
-#app{min-height:100dvh;max-width:720px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+#app{min-height:100dvh;max-width:720px;margin:0 auto;padding:0 calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 #app *{min-width:0}
 img,canvas,video{max-width:100%}
 h1{font-size:25px;line-height:1.2;margin:8px 0 14px}
@@ -11,7 +11,29 @@ h2{font-size:19px;line-height:1.3;margin:24px 0 10px}
 p{margin:10px 0}
 a{color:var(--accent)}
 [hidden]{display:none!important}
-.tete{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:48px}
+.tete{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:56px;position:sticky;top:0;z-index:5;background:var(--fond);margin:0 -16px 6px;padding:calc(6px + env(safe-area-inset-top)) 16px 6px;border-bottom:1px solid var(--bord)}
+.tete button{min-height:44px;padding:8px 12px;font-size:15.5px;width:auto}
+.retours{display:flex;gap:8px}
+.marque{display:flex;gap:8px;align-items:center}
+.marque .symbole{height:34px;width:auto}
+.marque .mot{height:22px;width:auto}
+.sombre{display:none}
+@media (prefers-color-scheme:dark){.sombre{display:block}.clair{display:none}}
+/* Accueil : la vidéo du poste, puis les tâches. Le cadre reste sombre dans les deux thèmes, comme la vidéo. */
+.cadre-video{position:relative;background:#02040c;border-radius:var(--rayon);overflow:hidden;box-shadow:var(--ombre);margin:10px 0 16px}
+.cadre-video video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
+.legende{position:absolute;left:0;right:0;bottom:0;padding:30px 16px 12px;background:linear-gradient(transparent,rgba(2,4,12,.88))}
+.legende h1{margin:0;font-size:20px;color:#fff}
+.legende span{font-size:13.5px;color:#b9c6e6}
+/* Écran du code : l'œil de la vidéo et le logo. */
+.bandeau-code{display:grid;place-items:end center;aspect-ratio:16/9;margin:10px 0 18px;padding:14px;border-radius:var(--rayon);background:linear-gradient(transparent 35%,rgba(2,4,12,.85)),url(/img/oeil.jpg) center/cover #02040c}
+.logo-code{display:block;height:min(110px,24vw);width:auto}
+/* Logo au lancement : il s'efface seul, sans attendre l'application. */
+#lancement{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;background:#02040c;pointer-events:none;animation:effacer .45s ease 1.5s forwards}
+#lancement img{width:min(62vw,300px);height:auto;animation:arriver .7s ease-out both}
+@keyframes effacer{to{opacity:0;visibility:hidden}}
+@keyframes arriver{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#lancement img{animation:none}}
 .aide{color:var(--texte-2);font-size:15px}
 .etat{min-height:1.4em}
 .erreur{color:var(--rouge)}
@@ -30,7 +52,9 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;-webkit-appea
 textarea{min-height:90px}
 .deux{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
 .tuiles{display:grid;gap:10px;margin:14px 0}
-.tuile{display:block;width:100%;text-align:left;background:var(--carte);color:var(--texte);border:1px solid var(--bord);border-radius:10px;padding:15px 16px;text-decoration:none;font-weight:400}
+.tuile{display:block;width:100%;text-align:left;background:var(--carte);color:var(--texte);border:1px solid transparent;border-radius:var(--rayon);box-shadow:var(--ombre);padding:15px 16px;text-decoration:none;font-weight:400}
+.dessinee{display:flex;align-items:center;gap:14px;padding:12px 16px}
+.dessinee svg{flex:none;width:50px;height:50px;padding:10px;border-radius:14px;background:var(--accent-fond)}
 .tuile b{display:block;font-size:18px}
 .tuile small{display:block;color:var(--texte-2);font-size:14px}
 .code-affiche{font:700 30px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;margin:12px 0;user-select:text;-webkit-user-select:text}
@@ -42,7 +66,14 @@ textarea{min-height:90px}
 .etape{display:flex;gap:12px;align-items:flex-start;font-weight:400;font-size:17px;padding:10px 0;margin:0;border-bottom:1px solid var(--bord)}
 .etape:has(:checked) span{opacity:.5;text-decoration:line-through}
 .page-pdf{display:block;width:100%;height:auto;margin:0 0 12px;border:1px solid var(--bord);background:#fff}
-.signature{display:block;width:100%;height:230px;background:#fff;border:2px dashed var(--texte-2);border-radius:10px;touch-action:none}
+.cadre-signature{display:grid;place-items:center;width:100%;height:170px;padding:10px;background:#fff;color:#333;border:2px dashed var(--texte-2);border-radius:var(--rayon-petit)}
+.cadre-signature img{display:block;max-width:100%;max-height:146px;width:auto;height:auto}
+dialog.plein{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));overflow:hidden}
+dialog.plein[open]{display:flex;flex-direction:column;gap:8px}
+dialog.plein .aide{margin:0;text-align:center;font-size:14px}
+.plein-tete{display:flex;gap:8px}
+.plein-tete button{flex:1;min-height:46px;padding:8px}
+.signature{display:block;flex:1;width:100%;min-height:0;background:#fff;border:2px dashed var(--texte-2);border-radius:var(--rayon-petit);touch-action:none}
 .total{font-size:30px;font-weight:700}
 dl{display:grid;grid-template-columns:minmax(0,110px) minmax(0,1fr);gap:6px 12px;margin:12px 0}
 dt{color:var(--texte-2)}dd{margin:0}

@@ -30,7 +30,7 @@ export async function ecranDossiers(zone, { aller }) {
   zone.append(el("h1", { texte: "Dossiers signés" }), l.length ? el("div", { classe: "tuiles" }, l.map(d => {
     const b = el("button", { type: "button", classe: "tuile", "data-dossier": d.id }, [el("b", { texte: titre(d) }), el("small", { texte: `${d.pre.ref} · signé le ${dateFr(d.signe)}` }), el("small", { texte: d.envoye ? `Envoyé au poste le ${dateFr(d.envoye)}` : "À envoyer au poste" })]);
     b.addEventListener("click", () => aller("dossier", d.id)); return b;
-  })) : el("p", { texte: "Aucun dossier sur ce téléphone." }), bouton("retour", "Retour", () => aller("accueil"), "sec"));
+  })) : el("p", { texte: "Aucun dossier sur ce téléphone." }));
 }
 
 export async function ecranDossier(zone, { aller }, id) {
@@ -47,7 +47,7 @@ export async function ecranDossier(zone, { aller }, id) {
     await aller("dossier", d.id);
   };
   const supprimer = async question => { if (await demander(zone, question, "Effacer", { danger: true })) { await dossiers.retirer(d.id); await aller("dossiers"); } };
-  zone.append(bouton("liste", "← Les dossiers", () => aller("dossiers"), "lien"), el("h1", { texte: titre(d) }),
+  zone.append(el("h1", { texte: titre(d) }),
     el("dl", {}, [["Document", "Attestation – " + (CATEGORIES_ATT.find(c => c.id === d.categorie)?.titre || "")], ["Procédure", d.pre.ref], ["Signé le", dateFr(d.signe, true)], ["État", d.envoye ? `Envoyé au poste le ${dateFr(d.envoye)}` : "À envoyer au poste"]].flatMap(([t, v]) => [el("dt", { texte: t }), el("dd", { texte: v })])),
     bouton("relire", "Voir le document", async () => { if (vue.childElementCount) vue.replaceChildren(); else await afficherPdf(vue, depuisB64(d.pdf.base64)).catch(() => e.dire("Le document n'a pas pu être affiché.", true)); }, "sec"), vue, e,
     ...(d.partage && !d.envoye ? [el("div", { classe: "alerte" }, [el("p", { texte: `Partage lancé le ${dateFr(d.partage, true)}. Le fichier est-il bien parti vers votre poste ?` }), bouton("deja-parti", "Oui, il est parti", parti), bouton("pas-parti", "Non", async () => { await noter({ partage: null }); await aller("dossier", d.id); }, "sec")])] : []),

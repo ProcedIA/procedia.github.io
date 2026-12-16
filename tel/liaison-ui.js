@@ -1,6 +1,6 @@
 // Écran « Relier à mon poste ».
 import { el, bouton, etat, demander } from "./ui.js";
-import { examinerLiaison, relier, lien, MESSAGES } from "./liaison.js";
+import { examinerLiaison, relier, MESSAGES } from "./liaison.js";
 import { filmer, lirePhoto, qrPossible } from "./lecture-qr.js";
 import { choisirFichier } from "./fichiers.js";
 
@@ -33,7 +33,6 @@ export async function ecranLiaison(zone, { aller }) {
       traite = false;
       try { await recevoir(await lirePhoto(f)); } catch { e.dire("Aucun QR code lisible sur cette photo. Approchez-vous et évitez les reflets.", true); }
     }, "sec"));
-  if (await lien()) actions.append(bouton("retour", "Retour", () => aller("accueil"), "sec"));
   zone.recevoirQr = recevoir;
   return eteindre;
 }

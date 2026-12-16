@@ -1,11 +1,11 @@
 // Frais d'interprète : calcul rapide avec le barème du poste. Rien n'est enregistré.
-import { el, bouton, champ, aujourdhui } from "./ui.js";
+import { el, champ, aujourdhui } from "./ui.js";
 import { pack } from "./liaison.js";
 import { fraisMission, controlerLigne, BAREME_DEFAUT } from "/js/interpretariat/calcul.js";
 
 const euros = x => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
-export async function ecranFrais(zone, { aller }) {
+export async function ecranFrais(zone) {
   const b = (await pack()).bareme, bareme = b && b.tarifs ? { ...BAREME_DEFAUT, ...b } : BAREME_DEFAUT, sortie = el("div", { role: "status" });
   const v = id => zone.querySelector("#" + id).value;
   const calculer = () => {
@@ -17,6 +17,6 @@ export async function ecranFrais(zone, { aller }) {
   };
   zone.append(el("h1", { texte: "Frais d'interprète" }), ...champ("f-date", "Date", { type: "date", value: aujourdhui() }),
     el("div", { classe: "deux" }, [el("div", {}, champ("f-debut", "Début", { type: "time" })), el("div", {}, champ("f-fin", "Fin", { type: "time" }))]), sortie,
-    el("p", { classe: "aide", texte: "Interprétariat seul, hors repas, nuitées et déplacements." + (b ? "" : " Barème d'origine : le pack n'en contient pas.") }), bouton("retour", "Retour", () => aller("accueil"), "sec"));
+    el("p", { classe: "aide", texte: "Interprétariat seul, hors repas, nuitées et déplacements." + (b ? "" : " Barème d'origine : le pack n'en contient pas.") }));
   zone.addEventListener("input", calculer); calculer();
 }

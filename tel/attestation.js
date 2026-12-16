@@ -3,12 +3,12 @@ import { el, ajouter, bouton, champ, etat, demander, aujourdhui } from "./ui.js"
 import { pack } from "./liaison.js";
 import { garder, reprendre, oublier } from "./brouillon.js";
 import { ranger } from "./dossiers.js";
+import { signerPleinEcran } from "./signature-ui.js";
 import { afficherPdf } from "./pdf-vue.js";
 import { depuisB64, versB64 } from "/js/coffre.js";
 import { ATT_TYPES, valeursAttestation, manquesAttestation, remplirAttestation, lireReference, figerPdf } from "/js/attestation-officielle.js";
 import { CATEGORIES_ATT, CATEGORIE_PAR_TYPE, TYPE_PAR_CATEGORIE, STATUTS } from "/js/requisitions/categories-att.js";
 import { marianneDe } from "/js/requisitions/mariannes.js";
-import { creerPad } from "/js/requisitions/signature.js";
 import { nouveauDossier, figerDossier } from "/js/terrain/dossier.js";
 
 const HORAIRE = ["interp", "retr", "sang", "prel"], FIN = ["interp", "retr"], LIEU = ["interp", "trad", "retr"];
@@ -49,16 +49,22 @@ export function saisieDepuis(d) {
   return { categorie: d.categorie, code: r.code || "", pv: r.pv || "", annee: r.annee || "", pre: { ...d.pre } };
 }
 
-export async function ecranAttestation(zone, ctx) {
-  const p = await pack(), b = await reprendre();
-  if (b && b.pre && b.categorie) return formulaire(zone, ctx, p, b);
-  zone.append(el("h1", { texte: "Attestation de mission" }), el("p", { texte: "Pour qui ?" }), el("div", { classe: "tuiles" }, CATEGORIES_ATT.map(c => {
+// choix : revenir aux catégories sans perdre la saisie en cours.
+export async function ecranAttestation(zone, ctx, choix) {
+  const p = await pack(), b = await reprendre(), enCours = b && b.pre && b.categorie;
+  if (enCours && !choix) return formulaire(zone, ctx, p, b);
+  ajouter(zone, el("h1", { texte: "Attestation de mission" }), enCours ? bouton("reprendre", "Reprendre la saisie en cours", () => ctx.aller("attestation")) : null, el("p", { texte: "Pour qui ?" }), el("div", { classe: "tuiles" }, CATEGORIES_ATT.map(c => {
     const t = el("button", { type: "button", classe: "tuile", "data-categorie": c.id }, el("b", { texte: c.titre }));
-    t.addEventListener("click", () => { zone.replaceChildren(); formulaire(zone, ctx, p, saisieNeuve(p, c.id)); }); return t;
-  })), bouton("retour", "Retour", () => ctx.aller("accueil"), "sec"));
+    t.addEventListener("click", async () => {
+      if (enCours && !(await demander(zone, "Une saisie est en cours. La remplacer par une nouvelle ?", "Remplacer", { danger: true }))) return;
+      if (enCours) await oublier();
+      zone.replaceChildren(); formulaire(zone, ctx, p, saisieNeuve(p, c.id));
+    }); return t;
+  })));
 }
 
 function formulaire(zone, ctx, p, s) {
+  ctx.surRetour(() => ctx.aller("attestation", true));
   const unites = p.unite?.unites || [], codesPack = p.unite?.codes || [], nomUnite = k => unites[codesPack.indexOf(k)];
   const e = etat(), types = typesDe(s.categorie), variables = el("div"), interpretes = p.interpretes || [], prestataires = p.prestataires || [], enq = enqueteurs(p);
   const garderSaisie = () => { s.pre.ref = s.pv.trim() ? `${s.code.trim()}/${s.pv.trim()}/${s.annee.trim()}` : ""; garder({ ...s, pre: { ...s.pre } }); };
@@ -109,7 +115,7 @@ function formulaire(zone, ctx, p, s) {
       e.dire("Préparation du document…");
       let pdf; try { pdf = await remplir(s.pre, p, {}); } catch (x) { return e.dire(x.champs ? `Texte trop long pour le formulaire : ${x.champs.join(", ")}. Raccourcissez-le.` : "Le document n'a pas pu être préparé.", true); }
       zone.replaceChildren(); await relecture(zone, ctx, p, s, pdf);
-    }), bouton("plus-tard", "Continuer plus tard", () => ctx.aller("accueil"), "sec"), bouton("abandonner", "Abandonner cette saisie", async () => {
+    }), bouton("abandonner", "Abandonner cette saisie", async () => {
       if (await demander(zone, "Effacer cette saisie ?", "Effacer", { danger: true })) { await oublier(); await ctx.aller("accueil"); }
     }, "danger")]));
   for (const k of ["statut", "type"]) { const x = zone.querySelector("#a-" + k); if (x) x.value = s.pre[k]; }
@@ -119,23 +125,28 @@ function formulaire(zone, ctx, p, s) {
 
 // ---------- Relecture et signature ----------
 async function relecture(zone, ctx, p, s, pdf) {
-  const vue = el("div"), e = etat(), toile = el("canvas", { classe: "signature" });
-  toile.setAttribute("aria-label", "Zone de signature");
+  ctx.surRetour(() => ctx.aller("attestation"));
+  const vue = el("div"), e = etat();
+  let signature = null;
+  const cadre = bouton("zone-signature", "", async () => { const n = await signerPleinEcran(zone, s.pre.sign); if (n) { signature = n; montrer(); } }, "cadre-signature");
   const signer = bouton("signer", "Signer le document", async () => {
-    const signature = pad.signature(); if (!signature) return;
+    if (!signature) return;
     e.dire("Signature du document…");
     try {
       const d = await produireAttestation({ ...nouveauDossier(s.pre), categorie: s.categorie }, p, signature);
       await ranger(d); await oublier(); await ctx.aller("dossier", d.id);
     } catch (x) { console.error(x); e.dire("Le document n'a pas pu être signé. La saisie est gardée.", true); }
   });
+  const effacer = bouton("effacer-signature", "Effacer la signature", () => { signature = null; montrer(); }, "sec");
+  function montrer() {
+    cadre.replaceChildren(signature ? el("img", { src: signature.url, alt: "Votre signature" }) : el("span", { texte: "Toucher ici pour signer en plein écran" }));
+    signer.disabled = !signature; effacer.hidden = !signature;
+  }
   ajouter(zone, el("h1", { texte: "Relire, puis signer" }), vue,
     marianne(p, s.pre.ref) ? null : el("p", { classe: "alerte", texte: `Aucune Marianne dans le pack pour l'unité ${s.code} : le document partira sans cachet.` }),
-    el("h2", { texte: "Signature de l'enquêteur" }), el("p", { classe: "aide", texte: s.pre.sign || "" }), toile, e,
-    el("div", { classe: "actions" }, [signer, bouton("effacer-signature", "Effacer la signature", () => pad.effacer(), "sec"), bouton("modifier", "Modifier la saisie", () => ctx.aller("attestation"), "sec")]),
+    el("h2", { texte: "Signature de l'enquêteur" }), el("p", { classe: "aide", texte: s.pre.sign || "" }), cadre, e,
+    el("div", { classe: "actions" }, [signer, effacer]),
     el("p", { classe: "aide", texte: "Une fois signé, le document ne se modifie plus. Une correction demande une nouvelle signature." }));
-  const majBouton = () => { signer.disabled = pad.vide(); };
-  const pad = creerPad(toile, { surChange: majBouton });
-  majBouton(); pad.ajuster();
-  await afficherPdf(vue, pdf).catch(x => { console.error(x); vue.replaceChildren(el("p", { classe: "erreur", texte: "L'aperçu n'a pas pu être affiché : ne signez pas sans avoir relu." })); toile.hidden = signer.hidden = true; });
+  montrer();
+  await afficherPdf(vue, pdf).catch(x => { console.error(x); vue.replaceChildren(el("p", { classe: "erreur", texte: "L'aperçu n'a pas pu être affiché : ne signez pas sans avoir relu." })); cadre.hidden = signer.hidden = effacer.hidden = true; });
 }

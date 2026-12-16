@@ -16,16 +16,26 @@ import { ecranDossiers, ecranDossier } from "./envois.js";
 
 const ECRANS = { liaison: ecranLiaison, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, fiches: ecranFiches, fiche: ecranFiche, frais: ecranFrais, attestation: ecranAttestation, dossiers: ecranDossiers, dossier: ecranDossier };
 
-export function monter(racine) {
-  let quitter = null, passage = 0, nomCourant = "";
-  const ctx = { aller, recommencer: ecranVerrou, nom: () => nomCourant };
+// Écran du dessus, pour le bouton Retour. Sans mention : l'accueil.
+const PARENTS = { fiche: "fiches", dossier: "dossiers", pack: "reglages", liaison: "reglages" };
+const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
 
-  async function poser(nom, fn, arg) {
+export function monter(racine) {
+  let quitter = null, passage = 0, nomCourant = "", retour = null;
+  const ctx = { aller, recommencer: ecranVerrou, nom: () => nomCourant, surRetour: fn => { retour = fn; } };
+
+  // En haut de chaque écran : Retour, Accueil, Verrouiller. Tant que le téléphone n'est pas prêt, il n'y a nulle part où revenir.
+  function tete(nom, pret) {
+    if (!estOuvert()) return [];
+    const gauche = nom === "accueil" ? logo() : el("div", { classe: "retours" }, pret ? [bouton("retour", "‹ Retour", () => retour(), "sec"), bouton("accueil", "Accueil", () => aller("accueil"), "sec")] : []);
+    return [el("div", { classe: "tete" }, [gauche, bouton("verrouiller", "Verrouiller", verrouiller, "lien")])];
+  }
+  async function poser(nom, fn, arg, pret = false) {
     const n = ++passage;
     try { quitter?.(); } catch (e) { console.error(e); }
-    quitter = null; nomCourant = nom;
+    quitter = null; nomCourant = nom; retour = () => aller(PARENTS[nom] || "accueil");
     const zone = el("main", { "data-ecran": nom });
-    racine.replaceChildren(...(estOuvert() ? [el("div", { classe: "tete" }, [el("span"), bouton("verrouiller", "Verrouiller", verrouiller, "lien")])] : []), zone);
+    racine.replaceChildren(...tete(nom, pret), zone);
     window.scrollTo(0, 0);
     let q;
     try { q = await fn(zone, ctx, arg); } catch (e) { console.error(e); if (n === passage) issue(zone, nom); }
@@ -40,10 +50,11 @@ export function monter(racine) {
   }
   async function aller(nom, arg) {
     if (!estOuvert()) return ecranVerrou();
-    if (nom !== "liaison" && !(await lien())) nom = "liaison";
-    else if (!["liaison", "pack"].includes(nom) && !(await pack())) nom = "pack";
+    const relie = !!(await lien()), pret = relie && !!(await pack());
+    if (nom !== "liaison" && !relie) nom = "liaison";
+    else if (!["liaison", "pack"].includes(nom) && !pret) nom = "pack";
     if (!estOuvert()) return;   // verrouillé entre-temps : la page du code est déjà là
-    return poser(nom, ECRANS[nom], arg);
+    return poser(nom, ECRANS[nom], arg, pret);
   }
   // Après l'ouverture : la saisie en cours, sinon l'envoi dont on n'a pas dit s'il était parti, sinon l'accueil.
   const suite = async () => { if (await reprendre()) return aller("attestation"); const d = await aPartager(); return d ? aller("dossier", d.id) : aller("accueil"); };
