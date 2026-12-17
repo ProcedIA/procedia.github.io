@@ -81,7 +81,7 @@ ${c.cr ? cartoucheODT(s, n) + P('Pgap') : c.noMag ? '' : P('Pind', sp('Tu', xe(c
 ${P('Pind', sp('Tu','Article prévoyant la réquisition') + ' : ' + art)}
 ${P('Pgap')}
 ${P('Pind', sp('Tb','REQUÉRONS :') + ' ' + vo(o.requerons,'destinataire'))}
-${P('Pgap')}
+${P('Pgap')}${o.traitement ? '\n' + P('Pind', sp('Tb','TRAITEMENT :') + ' ' + (o.traitement === 'URGENT' ? sp('Turg', 'URGENT') : xe(o.traitement))) + P('Pgap') : ''}
 ${o.mission(n)}
 ${P('Pgap')}
 ${P('Prap','Rappelons que :')}
@@ -187,7 +187,7 @@ export const AUTO_STYLES = `<office:automatic-styles>
   ${pStyle('Psmall','fo:margin-left="1.6cm" fo:text-align="start"', SZ(8.5))}
   ${pStyle('Psecret','fo:margin-left="1.6cm" fo:text-align="justify"', SZ(9)+' '+B)}
   ${pStyle('Pfoot','fo:margin-left="1.6cm" fo:margin-top="0.15cm" fo:text-align="start"', SZ(7.5)+' '+I)}
-  ${tStyle('Tb', B)}${tStyle('Ti', I)}${tStyle('Tbi', B+' '+I)}${tStyle('Tu', U)}${tStyle('Tbu', B+' '+U)}${tStyle('Thl','fo:background-color="#ffff00"')}
+  ${tStyle('Tb', B)}${tStyle('Ti', I)}${tStyle('Tbi', B+' '+I)}${tStyle('Tu', U)}${tStyle('Tbu', B+' '+U)}${tStyle('Thl','fo:background-color="#ffff00"')}${tStyle('Turg',B+' fo:background-color="#ffff00"')}
 </office:automatic-styles>`;
 export const STYLES_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles ${NS}>

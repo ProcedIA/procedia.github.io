@@ -19,7 +19,7 @@ const adresseVideo = () => (video ||= fetch("/img/accueil.mp4").then(r => { if (
 
 export async function ecranAccueil(zone, { aller }) {
   await notes.poserEnCours().catch(x => console.error(x));
-  const p = await pack(), n = await aEnvoyer(), nn = (await notes.aEnvoyer()).length, b = await reprendre(), r = await reprendre("requisition"), pv = await reprendre("pv"), maj = majPrete();
+  const p = await pack(), n = await aEnvoyer(), nn = (await notes.aEnvoyer()).length, b = await reprendre(), r = await reprendre("requisition"), pv = await reprendre("pv"), gav = await reprendre("gav"), maj = majPrete();
   const film = el("video", { muted: true, loop: true, playsInline: true, poster: "/img/oeil.jpg", tabIndex: -1, "aria-hidden": "true" });
   let quitte = false;
   adresseVideo().then(u => { if (quitte) return; film.src = u; return reglerVideoAccueil(film, true); }).catch(e => console.error(e));   // sans vidéo, l'image reste
@@ -31,13 +31,21 @@ export async function ecranAccueil(zone, { aller }) {
       tuile("pv", "PV d'interpellation", pv ? "Reprendre la saisie en cours" : "Interpellation et mise à disposition", () => aller("pv")),
       tuile("notes", "Notes", nn ? `${nn} à envoyer` : "Personne, véhicule, lieu, constatation", () => aller("notes")),
       tuile("dossiers", "Dossiers à envoyer", n ? `${n} à envoyer` : "Rien en attente", () => aller("dossiers")),
-      tuile("fiches", "Actes réflexes", `${p.fiches.length} fiche${p.fiches.length > 1 ? "s" : ""}, trames et mémos compris`, () => aller("fiches", true)),
+      tuile("fiches", "Fichiers PJ", `${p.fiches.length} fiche${p.fiches.length > 1 ? "s" : ""}, trames et mémos compris`, () => aller("fiches", true)),
       tuile("sites", "Sites", "Accès rapides", () => aller("sites")),
-      tuile("frais", "Frais d'interprète", "Calcul rapide", () => aller("frais")),
+      tuile("outils", "Outils", gav && !gav.fini ? "Message de garde à vue en cours" : "Message de garde à vue, frais d'interprète", () => aller("outils")),
     ]),
     el("p", { classe: "aide", texte: `Pack du ${dateFr(p.creeLe, true)} · version ${VERSION}` }),
     bouton("reglages", "Réglages du téléphone", () => aller("reglages"), "lien"));
   return () => { quitte = true; reglerVideoAccueil(film, false); };
+}
+
+export async function ecranOutils(zone, { aller }) {
+  const g = await reprendre("gav");
+  zone.append(el("h1", { texte: "Outils" }), el("div", { classe: "tuiles" }, [
+    tuile("gav", "Message de garde à vue", g ? (g.fini ? "Revoir le dernier message" : "Reprendre la saisie en cours") : "Préparer le message de placement", () => aller("gav")),
+    tuile("frais", "Frais d'interprète", "Calcul rapide", () => aller("frais")),
+  ]));
 }
 
 const NOMS = { resana: "Résana", cyberaide: "CyberAIDE" };

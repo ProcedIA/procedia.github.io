@@ -18,6 +18,8 @@ const DESSINS = {
   dossiers: '<g stroke="var(--accent)"><path d="M6 14h16l5 6h23v28H6z"/></g><path d="M28 42V28M22 33l6-6 6 6" stroke="var(--rouge)"/>',
   fiches: '<g stroke="var(--accent)"><path d="M10 8h26v40H10z"/><path d="M16 18l3 3 5-6M16 30l3 3 5-6M28 19h4M28 31h4"/></g><path d="M44 22l-6 12h7l-5 12" stroke="var(--rouge)"/>',
   sites: '<g stroke="var(--accent)"><circle cx="28" cy="28" r="21"/><path d="M7 28h42M28 7c-14 13-14 29 0 42"/></g><path d="M28 7c14 13 14 29 0 42" stroke="var(--rouge)"/>',
+  outils: '<g stroke="var(--accent)"><path d="M6 20h44v28H6z"/><path d="M20 20v-8h16v8M6 32h16M34 32h16"/></g><path d="M22 28h12v9H22z" stroke="var(--rouge)"/>',
+  gav: '<g stroke="var(--accent)"><path d="M6 10h44v28H26L16 48V38H6z"/><path d="M15 19h26"/></g><path d="M15 28h16" stroke="var(--rouge)"/>',
   frais: '<g stroke="var(--accent)"><path d="M12 5h32v46H12z"/><path d="M18 12h20v8H18z"/><path d="M19 28h2M27 28h2M19 35h2M27 35h2M19 42h2M27 42h2"/></g><path d="M36 28v14" stroke="var(--rouge)"/>',
 };
 export function dessin(nom) {

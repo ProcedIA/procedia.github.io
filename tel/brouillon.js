@@ -3,7 +3,7 @@
 import { lire, ecrire, effacer, estOuvert } from "/js/stockage.js";
 import { avantVerrou, surEffacement } from "./verrou.js";
 
-const CLES = { attestation: "brouillon", requisition: "brouillon-req", pv: "brouillon-pv", note: "brouillon-note" }, DERNIERE = "brouillon-dernier";
+const CLES = { attestation: "brouillon", requisition: "brouillon-req", pv: "brouillon-pv", note: "brouillon-note", gav: "brouillon-gav" }, DERNIERE = "brouillon-dernier";
 const cases = Object.fromEntries(Object.entries(CLES).map(([nature, cle]) => [nature, creerCase(nature, cle)]));
 
 function creerCase(nature, cle) {
@@ -33,7 +33,7 @@ export const oublier = (nature = "attestation") => cases[nature].oublier();
 // Sorte de la dernière saisie encore en cours, ou null.
 export async function derniereSaisie() {
   const presentes = [];
-  for (const n of Object.keys(CLES)) if (await reprendre(n)) presentes.push(n);
+  for (const n of Object.keys(CLES)) { const x = await reprendre(n); if (x && !x.fini) presentes.push(n); }   // fini : message de GAV déjà envoyé
   const d = await lire(DERNIERE);
   return presentes.includes(d) ? d : presentes[0] || null;
 }

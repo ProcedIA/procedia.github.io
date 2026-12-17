@@ -22,7 +22,7 @@ export async function ecranFiches(zone, { aller }, neuve) {
       b.addEventListener("click", () => aller("fiche", f.id)); return b;
     }))] : [];
   }), ...(toutes.length ? [] : [el("p", { texte: "Le pack ne contient aucune fiche. Choisissez-les sur le poste, puis renvoyez le pack." })]));
-  zone.append(el("h1", { texte: "Actes réflexes" }), ...champ("recherche", "Rechercher", { type: "search", value: recherche, oninput: e => { recherche = e.target.value; afficher(); } }), liste);
+  zone.append(el("h1", { texte: "Fichiers PJ" }), ...champ("recherche", "Rechercher", { type: "search", value: recherche, oninput: e => { recherche = e.target.value; afficher(); } }), liste);
   afficher();
 }
 
