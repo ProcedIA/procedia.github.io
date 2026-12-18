@@ -10,6 +10,7 @@ import * as visage from "./visage.js";
 import { COULEURS, couleur, choisirCouleur } from "./couleur.js";
 import { VERSION } from "./version.js";
 import { reglerVideoAccueil } from "/js/ouverture.js";
+import { decorAccueil } from "./fetes.js";
 
 const tuile = (nom, titre, texte, fn) => { const b = el("button", { type: "button", classe: "tuile dessinee", "data-b": nom }, [dessin(nom), el("span", {}, [el("b", { texte: titre }), el("small", { texte })])]); b.addEventListener("click", fn); return b; };
 
@@ -23,7 +24,8 @@ export async function ecranAccueil(zone, { aller }) {
   const film = el("video", { muted: true, loop: true, playsInline: true, poster: "/img/oeil.jpg", tabIndex: -1, "aria-hidden": "true" });
   let quitte = false;
   adresseVideo().then(u => { if (quitte) return; film.src = u; return reglerVideoAccueil(film, true); }).catch(e => console.error(e));   // sans vidéo, l'image reste
-  ajouter(zone, el("div", { classe: "cadre-video" }, [film, el("div", { classe: "legende" }, [el("h1", { texte: "Que souhaitez-vous faire ?" }), el("span", { texte: "Vos données restent chiffrées sur ce téléphone" })])]),
+  const fete = decorAccueil();
+  ajouter(zone, el("div", { classe: "cadre-video" }, [film, fete.sur, el("div", { classe: "legende" }, [el("h1", { texte: "Que souhaitez-vous faire ?" }), el("span", { texte: "Vos données restent chiffrées sur ce téléphone" })])]), fete.voeux,
     maj ? el("div", { classe: "info" }, [el("p", { texte: "Une nouvelle version de l'application est prête." }), bouton("maj", "Mettre à jour", maj, "sec")]) : null,
     el("div", { classe: "tuiles" }, [
       tuile("attestation", "Attestation de mission", b ? "Reprendre la saisie en cours" : "Remplir, signer, envoyer", () => aller("attestation")),
@@ -32,6 +34,9 @@ export async function ecranAccueil(zone, { aller }) {
       tuile("notes", "Notes", nn ? `${nn} à envoyer` : "Personne, véhicule, lieu, constatation", () => aller("notes")),
       tuile("dossiers", "Dossiers à envoyer", n ? `${n} à envoyer` : "Rien en attente", () => aller("dossiers")),
       tuile("fiches", "Fichiers PJ", `${p.fiches.length} fiche${p.fiches.length > 1 ? "s" : ""}, trames et mémos compris`, () => aller("fiches", true)),
+      tuile("garde-a-vue", "Garde à vue", "Registre, fiche de surveillance, message", () => aller("garde-a-vue")),
+      tuile("cameras", "Caméras", "Autour de moi, responsables, réquisition des images", () => aller("cameras")),
+      tuile("infractions", "Infractions", "Liste NATINF, textes, éléments constitutifs", () => aller("infractions")),
       tuile("sites", "Sites", "Accès rapides", () => aller("sites")),
       tuile("outils", "Outils", gav && !gav.fini ? "Message de garde à vue en cours" : "Message de garde à vue, frais d'interprète", () => aller("outils")),
     ]),

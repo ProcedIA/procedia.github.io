@@ -100,7 +100,7 @@ export async function ecranSaisie(zone, ctx, t) {
   const enCours = await reprendre("requisition");
   if (!enCours && !t) return ctx.aller("requisitions");
   const s = enCours || saisieRequisition(p, t);
-  ctx.surRetour(() => ctx.aller("req-famille", s.famille));
+  ctx.surRetour(() => (s.famille === "video" ? ctx.aller("cameras") : ctx.aller("req-famille", s.famille)));
   // L'en-tête vient toujours du pack en place : corrigé sur le poste, il l'est aussi dans la saisie en cours.
   Object.assign(s.pre, entete(p));
   if (enCours) garder(structuredClone(s), "requisition");

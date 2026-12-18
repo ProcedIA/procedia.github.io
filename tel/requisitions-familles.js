@@ -12,6 +12,7 @@ import { ciblesSaisies, travauxTel, pieceTel, cibleCourte, manquesTel, avisRegim
 import { LA_TYPES, LA_GROUPES, casesDuType, labosPour, laboPrefere, lireScelles, dansEnvoi, estIrcgn, etatLabo, piecesLabo, manquesLabo, textesCases, devisLabo, odsScelles, fichierLabo, attestationLabo, listeScelles } from "/js/requisitions/scelles.js";
 import { cleDe } from "/js/terrain/ajouts.js";
 import { MAX_DOCUMENTS } from "/js/terrain/dossier.js";
+import { pieceVideo, creneauInvalide, titreCamera, camerasValables } from "/js/carte/cameras.js";
 
 const net = v => String(v ?? "").trim();
 const reglages = p => p.requisitions, locaux = p => p.requisitions.locaux || {};
@@ -229,8 +230,24 @@ function demandeDevis(s, p) {
   return boite;
 }
 
+// ---------- Vidéoprotection : les caméras choisies dans l'écran Caméras, d'un même responsable ----------
+const cams = s => camerasValables(s.c.vd_cams);
+const VIDEO = {
+  neuf: (s, p, t) => ({ c: { vd_cams: camerasValables(t.cameras).slice(0, 20), vd_du: "", vd_au: "" } }),
+  sections: () => [
+    { titre: "Caméras", noeud: s => el("ul", { classe: "liste-cameras" }, cams(s).map(c => el("li", { texte: [titreCamera(c), c.emplacement, c.respNom].filter(Boolean).join(" – ") }))) },
+    { titre: "Période des images", aide: "Laissée vide, elle reste à compléter à la main sur le document.", champs: [f("vd_du", "Du", { type: "datetime-local" }), f("vd_au", "Au", { type: "datetime-local" })] },
+  ],
+  documents(s) {
+    const l = cams(s); if (!l.length) return [];
+    s.pre.nom = l[0].respNom || titreCamera(l[0]); s.pre.prenom = "";
+    return [{ org: pieceVideo(l, { du: s.c.vd_du, au: s.c.vd_au }, s.pre), nom: s.pre.nom }];
+  },
+  manques: s => [...(cams(s).length ? [] : ["au moins une caméra"]), ...(creneauInvalide({ du: s.c.vd_du, au: s.c.vd_au }) ? ["fin de la période après son début"] : [])],
+};
+
 // ---------- Commun ----------
-const FORMES = { chu: CHU, telephonie: TELEPHONIE, traduction: TRADUCTION, scelles: SCELLES };
+const FORMES = { chu: CHU, telephonie: TELEPHONIE, traduction: TRADUCTION, scelles: SCELLES, video: VIDEO };
 export const saisieFamille = (base, p, t) => ({ ...base, ...FORMES[base.famille].neuf(base, p, t) });
 // Ce qu'il faut pour reprendre la saisie sur une copie. Reste sur le téléphone : l'envoi ne prend que le dossier contrôlé.
 export function gardeeAvecLeDossier(s) { const { pre, requis, ...reste } = structuredClone(s); return reste; }

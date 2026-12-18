@@ -19,6 +19,9 @@ const DESSINS = {
   fiches: '<g stroke="var(--accent)"><path d="M10 8h26v40H10z"/><path d="M16 18l3 3 5-6M16 30l3 3 5-6M28 19h4M28 31h4"/></g><path d="M44 22l-6 12h7l-5 12" stroke="var(--rouge)"/>',
   sites: '<g stroke="var(--accent)"><circle cx="28" cy="28" r="21"/><path d="M7 28h42M28 7c-14 13-14 29 0 42"/></g><path d="M28 7c14 13 14 29 0 42" stroke="var(--rouge)"/>',
   outils: '<g stroke="var(--accent)"><path d="M6 20h44v28H6z"/><path d="M20 20v-8h16v8M6 32h16M34 32h16"/></g><path d="M22 28h12v9H22z" stroke="var(--rouge)"/>',
+  infractions: '<g stroke="var(--accent)"><path d="M28 8v38M16 46h24M12 14h32"/><path d="M12 14l-6 14h12zM44 14l-6 14h12z"/></g><g stroke="var(--rouge)"><path d="M6 28a6 4 0 0 0 12 0M38 28a6 4 0 0 0 12 0"/></g>',
+  cameras: '<g stroke="var(--accent)"><path d="M8 18l26-8 4 12-26 8z"/><path d="M38 16l10-4v12l-10-2"/><path d="M18 28l2 8M14 44h14M20 36v8"/></g><g stroke="var(--rouge)"><circle cx="16" cy="20" r="2"/></g>',
+  "garde-a-vue": '<g stroke="var(--accent)"><rect x="10" y="8" width="36" height="40" rx="2"/><path d="M19 8v40M28 8v40M37 8v40"/></g><g stroke="var(--rouge)"><circle cx="28" cy="28" r="4"/></g>',
   gav: '<g stroke="var(--accent)"><path d="M6 10h44v28H26L16 48V38H6z"/><path d="M15 19h26"/></g><path d="M15 28h16" stroke="var(--rouge)"/>',
   frais: '<g stroke="var(--accent)"><path d="M12 5h32v46H12z"/><path d="M18 12h20v8H18z"/><path d="M19 28h2M27 28h2M19 35h2M27 35h2M19 42h2M27 42h2"/></g><path d="M36 28v14" stroke="var(--rouge)"/>',
 };

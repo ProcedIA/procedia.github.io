@@ -25,7 +25,7 @@ export async function creerClesPoste() {
 export const creerLiaison = nom => ({ id: b64url(aleatoire(8)), nom: String(nom || "").trim() || "Téléphone", secret: b64url(aleatoire(32)), creee: new Date().toISOString() });
 
 // Ce que ce poste sait recevoir d'un téléphone, en plus des dossiers. Une lettre chacun dans le QR code.
-export const ACCEPTE = ["ajouts", "familles", "notes"];
+export const ACCEPTE = ["ajouts", "familles", "notes", "cameras", "video", "gav"];
 // Nom d'ordinateur : court, sans caractère invisible ni sens de lecture inversé.
 export const nomOrdinateur = v => (typeof v === "string" ? v : "").replace(/\s+/g, " ").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, "").replace(/ +/g, " ").trim().slice(0, 40).trim();
 

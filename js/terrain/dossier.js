@@ -9,7 +9,7 @@ const CHAMPS = ["presta", "adresse", "mail", "tel", "statut", "type", "txt", "da
   "jur", "autorite", "service", "sign", "faitA", "dateDoc"];
 const MAX_TEXTE = 500, MAX_PDF = 10 * 1024 * 1024;
 // Réquisitions : une procédure, une signature de l'enquêteur, un document par organisme.
-export const FAMILLES_REQ = { environnement: "Environnement", telephonie: "Téléphonie", chu: "CHU, médecins et pompes funèbres", scelles: "Scellés et laboratoires", traduction: "Interprétariat" };
+export const FAMILLES_REQ = { environnement: "Environnement", telephonie: "Téléphonie", chu: "CHU, médecins et pompes funèbres", scelles: "Scellés et laboratoires", traduction: "Interprétariat", video: "Vidéoprotection" };
 const CHAMPS_REQ = ["cadre", "pv", "annee", "date", "heure", "dossier", "unite", "code", "crRef", "crDate", "crContre", "crPour", "enq", "qualite", "mail", "mag", "compagnie", "redacteur", "lieu", "residence", "nom", "prenom", "naissance", "adresse", "periode", "coordAdresse", "coordTel", "coordMail"];
 const CASES_REQ = ["naissInc", "adrInc", "chorus"], CHAMPS_ORG = ["id", "court", "titre", "requerons", "envoi", "mission", "apres"];
 export const REPONSES = ["sans", "avec", "refus"];
