@@ -1,0 +1,61 @@
+// Envoi par internet : réglage (dépôt GitHub privé, clé d'accès, code) et départ d'un fichier vers un ordinateur relié.
+// Le fichier part déjà chiffré pour cet ordinateur ; le code l'enveloppe une seconde fois. Le courriel reste possible.
+import { el, ajouter, bouton, champ, etat, demander } from "./ui.js";
+import { lire, ecrire, effacer } from "/js/stockage.js";
+import { lien } from "./liaison.js";
+import { controlerReglage, creerDepot, chiffrerAvecCode, message, CODE_MIN } from "/js/terrain/internet.js";
+
+const CLE = "internet";
+export const reglage = () => lire(CLE);
+// f : fetch, remplacé dans les essais.
+let fetchEssai = null;
+export const pourEssai = f => { fetchEssai = f; };
+const depotDe = r => creerDepot(r, fetchEssai ? { f: fetchEssai } : {});
+
+// Rend « envoye », « courriel » (continuer par la messagerie) ou « annule ». vers : ordinateur choisi, sinon le principal.
+export async function parInternet(zone, fichier, vers, dire) {
+  const r = await reglage();
+  if (!r || navigator.onLine === false) return "courriel";
+  const choix = await demander(zone, "Envoyer ce fichier par internet ? Il part chiffré dans votre dépôt GitHub privé ; l'ordinateur le récupère avec votre code.", "Par internet", { non: "Par courriel" });
+  if (choix === null) return "annule";
+  if (!choix) return "courriel";
+  const l = vers || (await lien());
+  dire("Envoi par internet…");
+  try {
+    await depotDe(r).deposer(l.id, await chiffrerAvecCode(await fichier.text(), r.code));
+    dire("Envoyé par internet. L'ordinateur le signale par sa cloche.");
+    return "envoye";
+  } catch (e) {
+    console.error(e);
+    dire(message(e) + " Rien n'est noté comme envoyé.", true);
+    return "annule";
+  }
+}
+
+export async function ecranInternet(zone, { aller }) {
+  const r = (await reglage()) || {}, e = etat();
+  const [lDepot, depot] = champ("i-depot", "Dépôt GitHub (privé)", { value: r.depot || "", placeholder: "propriétaire/procedia-envois", autocapitalize: "off", spellcheck: false });
+  const [lCle, cle] = champ("i-cle", "Clé d'accès à grain fin", { type: "password", value: r.cle || "", autocapitalize: "off", spellcheck: false });
+  const [lCode, code] = champ("i-code", `Votre code (${CODE_MIN} caractères au moins)`, { type: "password", value: r.code || "", autocapitalize: "off", spellcheck: false });
+  const [lCode2, code2] = champ("i-code2", "Le même code, une seconde fois", { type: "password", value: r.code || "", autocapitalize: "off", spellcheck: false });
+  const lire_ = () => {
+    if (code.value !== code2.value) throw new Error("codes-differents");
+    return controlerReglage({ depot: depot.value, cle: cle.value, code: code.value });
+  };
+  const dit = x => (x.message === "codes-differents" ? "Les deux codes ne sont pas identiques." : message(x));
+  ajouter(zone, el("h1", { texte: "Envoi par internet" }),
+    el("p", { classe: "aide", texte: "Vos dossiers et vos notes partent par GitHub plutôt que par courriel. Ils restent chiffrés pour votre ordinateur, et votre code les protège une seconde fois." }),
+    el("p", { classe: "aide", texte: "Le même dépôt, la même clé et le même code se règlent sur l'ordinateur, dans l'écran Téléphone. Demandez l'avis de votre RSSI avant d'y envoyer de vraies procédures." }),
+    lDepot, depot, lCle, cle, lCode, code, lCode2, code2, e,
+    el("div", { classe: "actions" }, [
+      bouton("internet-enregistrer", "Vérifier et enregistrer", async () => {
+        let n; try { n = lire_(); } catch (x) { return e.dire(dit(x), true); }
+        e.dire("Vérification auprès de GitHub…");
+        try { await depotDe(n).verifier(); } catch (x) { return e.dire(dit(x), true); }
+        await ecrire(CLE, n); e.dire("Enregistré. Les prochains envois vous proposeront internet.");
+      }),
+      r.depot ? bouton("internet-retirer", "Ne plus envoyer par internet", async () => {
+        if (!(await demander(zone, "Retirer le dépôt, la clé et le code de ce téléphone ? Les envois repasseront par courriel.", "Retirer", { danger: true }))) return;
+        await effacer(CLE); await aller("internet");
+      }, "danger") : null].filter(Boolean)));
+}

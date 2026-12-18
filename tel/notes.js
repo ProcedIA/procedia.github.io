@@ -5,6 +5,7 @@ import { accepte, nomDe } from "./liaison.js";
 import { choixDestination } from "./ordinateurs.js";
 import { garder, reprendre, oublier } from "./brouillon.js";
 import { fichierNotes, RETOURS } from "./envois.js";
+import { parInternet } from "./internet.js";
 import { partager } from "./fichiers.js";
 import { glissable } from "./glisser.js";
 import { TYPES, LONGUEURS, MAX_NOTES, nouvelleNote, controlerNote, vide, titreNote, quandNote } from "/js/terrain/notes.js";
@@ -42,6 +43,9 @@ export async function ecranNotes(zone, { aller }) {
   const preparer = notes => { const p = fichierNotes(notes, choix.vers); p.catch(() => {}); return p; };
   async function envoyer(notes, prete) {
     let f; try { f = await prete; } catch (x) { console.error(x); return e.dire("Le fichier n'a pas pu être préparé.", true); }
+    const net = await parInternet(zone, f, choix.vers, (t, rouge) => e.dire(t, rouge));
+    if (net === "annule") return;
+    if (net === "envoye") { await noterEnvoi(notes); return aller("notes"); }
     const r = await partager(f);
     if (r === "annule") return e.dire("Envoi annulé. Vos notes restent à envoyer.");
     e.dire(RETOURS[r]);

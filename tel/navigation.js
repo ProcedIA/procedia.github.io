@@ -20,13 +20,14 @@ import { ecranPv } from "./pv-interpellation.js";
 import { ecranNotes, ecranNote } from "./notes.js";
 import { ecranListes, ecranListe, ecranEntree } from "./carnet-ui.js";
 import { ecranDossiers, ecranArchives, ecranDossier } from "./envois.js";
+import { ecranInternet } from "./internet.js";
 
-const ECRANS = { liaison: ecranLiaison, ordinateurs: ecranOrdinateurs, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, listes: ecranListes, liste: ecranListe, entree: ecranEntree, fiches: ecranFiches, fiche: ecranFiche, outils: ecranOutils, gav: ecranGav, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, "req-famille": ecranFamille, "req-saisie": ecranSaisie, pv: ecranPv, notes: ecranNotes, note: ecranNote, dossiers: ecranDossiers, archives: ecranArchives, dossier: ecranDossier };
+const ECRANS = { liaison: ecranLiaison, ordinateurs: ecranOrdinateurs, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, listes: ecranListes, liste: ecranListe, entree: ecranEntree, fiches: ecranFiches, fiche: ecranFiche, outils: ecranOutils, gav: ecranGav, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, "req-famille": ecranFamille, "req-saisie": ecranSaisie, pv: ecranPv, notes: ecranNotes, note: ecranNote, dossiers: ecranDossiers, archives: ecranArchives, dossier: ecranDossier, internet: ecranInternet };
 
 // Écrans de saisie, et la case où chacun garde la sienne.
 const SAISIES = { attestation: "attestation", "req-saisie": "requisition", pv: "pv", note: "note", gav: "gav" };
 // Écran du dessus, pour le bouton Retour. Sans mention : l'accueil.
-const PARENTS = { gav: "outils", frais: "outils", note: "notes", "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", ordinateurs: "reglages", liaison: "ordinateurs" };
+const PARENTS = { gav: "outils", frais: "outils", note: "notes", "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", ordinateurs: "reglages", internet: "reglages", liaison: "ordinateurs" };
 const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
 
 export function monter(racine) {

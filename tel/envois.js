@@ -12,6 +12,7 @@ import { saisieDepuis } from "./attestation.js";
 import { depuisB64 } from "/js/coffre.js";
 import { chiffrerPourPoste, chiffrerPourCollegue, genererCodeCollegue } from "/js/terrain/liaison.js";
 import { saisieDepuisRequisition } from "./requisitions.js";
+import { parInternet } from "./internet.js";
 import { MAIN_PROPRE } from "./procedure.js";
 import { splitMails } from "/js/requisitions/odt.js";
 import { nomsDocuments, odtDuDocument } from "/js/requisitions/depuis-dossier.js";
@@ -46,6 +47,9 @@ export async function fichierNotes(notes, vers = null) {
 export async function partagerAjouts(zone, dire) {
   const ajouts = await ajoutsEnAttente(); if (!ajouts.length) return false;
   let f; try { f = await fichierAjouts(ajouts); } catch (x) { console.error(x); dire("Le fichier n'a pas pu être préparé.", true); return false; }
+  const net = await parInternet(zone, f, null, dire);
+  if (net === "annule") return false;
+  if (net === "envoye") { await carnet.noterEnvoi(ajouts.map(a => a.id)); return true; }
   const r = await partager(f); dire(RETOURS[r]);
   if (r === "annule" || !(await demander(zone, "Le fichier est-il bien parti ?", "Oui, il est parti"))) return false;
   await carnet.noterEnvoi(ajouts.map(a => a.id)); return true;
@@ -81,6 +85,9 @@ async function envoyerAuPoste(zone, d, prete, dire) {
   const n = p.ajouts.length, joindre = p.avec && (await demander(zone, `${n} changement${n > 1 ? "s" : ""} dans vos listes. ${n > 1 ? "Les" : "Le"} joindre à cet envoi ? Vous choisirez sur le poste ce qu'il garde.`, "Envoyer avec", { non: "Envoyer sans" }));
   if (joindre === null && p.avec) return false;
   const f = joindre ? p.avec : p.seul;
+  const net = await parInternet(zone, f, p.vers, dire);
+  if (net === "annule") return false;
+  if (net === "envoye") { await noter(envoyeA(d, p.vers.nom || null)); if (joindre) await carnet.noterEnvoi(p.ajouts.map(a => a.id)); return true; }
   // Noté sans attendre (le partage doit suivre l'appui) : si l'application se verrouille, la question revient.
   const note = noter({ partage: new Date().toISOString(), partageVers: p.vers.nom || null }).catch(x => console.error(x));
   const r = await partager(f); dire(RETOURS[r]); await note;
