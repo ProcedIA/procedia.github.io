@@ -20,7 +20,7 @@ export async function ecranInfractions(zone) {
   await reperesDuPack().catch(e => console.error(e));
   const corps = el("div");
   ajouter(zone, el("h1", { texte: "Infractions" }), corps);
-  const r = brancherInfractions(corps, { f, importable: false, ici: "ce téléphone" });
+  const r = brancherInfractions(corps, { f, importable: false, ici: "ce téléphone", replier: true });
   zone.chercher = r.chercher;   // pour les essais
   return () => r.fermer();
 }

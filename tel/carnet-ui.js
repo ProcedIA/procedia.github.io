@@ -15,7 +15,7 @@ export async function ecranListes(zone, { aller }) {
     b.addEventListener("click", () => aller("liste", k)); return b;
   };
   ajouter(zone, el("h1", { texte: "Listes" }), el("p", { classe: "aide", texte: "Les listes de votre pack. Vous pouvez les compléter ici : un nouveau pack n'efface pas vos ajouts." }),
-    el("div", { classe: "tuiles" }, Object.keys(LISTES).filter(k => listeDuPack(p, k)).map(tuile)),
+    el("div", { classe: "tuiles carres" }, Object.keys(LISTES).filter(k => listeDuPack(p, k)).map(tuile)),
     attente.length ? el("div", { classe: "info" }, recoit ? [el("p", { texte: `${attente.length} changement${attente.length > 1 ? "s" : ""} pas encore envoyé${attente.length > 1 ? "s" : ""} au poste. Vous y choisirez ceux à garder.` }), bouton("envoyer-ajouts", l.length > 1 ? `Envoyer mes ajouts à « ${nomDe(l[0])} »` : "Envoyer mes ajouts au poste", async () => { if (await partagerAjouts(zone, (t, rouge) => e.dire(t, rouge))) await aller("listes"); })]
       : [el("p", { texte: "Pour envoyer vos ajouts au poste, mettez-y Procédia à jour, puis renvoyez un pack sur ce téléphone." })]) : null, e);
 }

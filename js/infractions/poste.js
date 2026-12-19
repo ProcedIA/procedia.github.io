@@ -18,8 +18,10 @@ const el = (tag, props = {}, enfants = []) => {
 const ERREURS = { colonnes: "Ce fichier n'a pas les colonnes de la liste NATINF (numéro, nature, qualification, définie par, réprimée par).", "trop-court": "Ce fichier contient trop peu d'infractions pour être la liste NATINF.", codage: "Ce fichier n'a pas pu être lu.", taille: "Ce fichier est trop gros.", ecriture: "La liste n'a pas pu être enregistrée sur ce poste." };
 
 // importable : faux sur le téléphone, qui n'a que la liste livrée avec l'application.
-export function brancherInfractions(zone, { f = (...a) => fetch(...a), copier = t => navigator.clipboard.writeText(t), importable = true, ici = "ce poste" } = {}) {
+// replier : textes de définition et de répression dans des menus fermés à développer (téléphone).
+export function brancherInfractions(zone, { f = (...a) => fetch(...a), copier = t => navigator.clipboard.writeText(t), importable = true, ici = "ce poste", replier = false } = {}) {
   let version = null, source = "", choisie = null, demande = 0;
+  const ouverts = new Set();   // menus développés : ils le restent quand les textes arrivent
   const champ = el("input", { classe: "input", type: "search", id: "infractions-q", placeholder: "Numéro NATINF, mot-clé ou article (ex. 7990, transport stupéfiants, 222-37)", autocomplete: "off", spellcheck: false, "aria-label": "Rechercher une infraction" });
   const etat = el("p", { classe: "aide", role: "status", "data-inf": "etat" }), liste = el("ul", { classe: "inf-liste", "data-inf": "liste" }), fiche = el("div", { classe: "inf-fiche", "data-inf": "fiche" });
   const entete = el("p", { classe: "aide", "data-inf": "version" });
@@ -79,10 +81,15 @@ export function brancherInfractions(zone, { f = (...a) => fetch(...a), copier = 
     const page = el("input", { classe: "input", id: "inf-page", inputMode: "numeric", maxLength: 20, placeholder: "À saisir", value: r.page, "data-inf": "page", oninput: garder });
     const notes = el("textarea", { classe: "input", id: "inf-notes", rows: 4, maxLength: 10000, placeholder: "Points à ne pas oublier en audition, pièces à joindre…", value: r.notes, "data-inf": "notes", oninput: garder });
     const pv = el("textarea", { classe: "input", id: "inf-pv", rows: 5, "data-inf": "formule", value: formulePv(i) }), dit = el("p", { classe: "aide", role: "status", "data-inf": "copie" });
-    const section = (titre, enfants) => el("section", {}, [el("h3", { texte: titre }), ...enfants]), dl = l => el("dl", {}, l.flatMap(([t, d]) => [el("dt", { texte: t }), el("dd", { texte: d || NON_RENSEIGNE })]));
+    const section = (titre, enfants) => el("section", {}, [el("h3", { texte: titre }), ...enfants]);
+    const menu = (cle, titre, enfants) => {
+      if (!replier) return section(titre, enfants);
+      const d = el("details", { classe: "inf-menu", "data-inf": "menu-" + cle, open: ouverts.has(cle) }, [el("summary", { texte: titre }), ...enfants]);
+      d.addEventListener("toggle", () => { if (d.open) ouverts.add(cle); else ouverts.delete(cle); }); return d;
+    }, dl = l => el("dl", {}, l.flatMap(([t, d]) => [el("dt", { texte: t }), el("dd", { texte: d || NON_RENSEIGNE })]));
     fiche.replaceChildren(el("div", { classe: "inf-etiquettes" }, [el("span", { classe: "inf-tag", texte: "NATINF " + i.numero }), el("span", { classe: "inf-tag", texte: i.nature || NON_RENSEIGNE })]), el("h2", { texte: i.qualification || NON_RENSEIGNE, "data-inf": "qualification" }),
-      section("Textes de définition", [dl([["Définie par", i.definie]]), ...(i.textes_definie || []).map(a => article(a, textes)), el("p", { classe: "aide", texte: `Références de la liste NATINF ${version ? deVersion(version) : ""}.` })]),
-      section("Peines", [dl([["Réprimée par", i.reprimee]]), ...(i.textes_reprimee || []).map(a => article(a, textes)),
+      menu("prevue", replier ? "Ce qui prévoit l'infraction" : "Textes de définition", [dl([["Définie par", i.definie]]), ...(i.textes_definie || []).map(a => article(a, textes)), el("p", { classe: "aide", texte: `Références de la liste NATINF ${version ? deVersion(version) : ""}.` })]),
+      menu("reprimee", replier ? "Ce qui la réprime (peines)" : "Peines", [dl([["Réprimée par", i.reprimee]]), ...(i.textes_reprimee || []).map(a => article(a, textes)),
         el("p", { classe: "aide", "data-inf": "peines", texte: (i.textes_reprimee || []).some(a => a.texte) ? "Les peines sont celles des articles de répression ci-dessus, cités mot pour mot : elles ne sont ni résumées ni calculées." : `Peines : ${NON_RENSEIGNE}. Aucune n'est déduite ni recopiée d'ailleurs.` })]),
       section("Éléments constitutifs", [bandeau, el("label", { classe: "champ", for: elements.id, texte: "Éléments constitutifs, modifiables" }), elements, el("div", { classe: "actions" }, [valider, reprendre])]),
       section("Pour le PV", [el("label", { classe: "champ", for: pv.id, texte: "Qualification proposée, à relire et modifier avant de la coller" }), pv, el("div", { classe: "actions" }, [el("button", { type: "button", classe: "btn", texte: "Copier la qualification", "data-inf": "copier", onclick: async () => { try { await copier(pv.value); dit.textContent = "Qualification copiée."; } catch { pv.select(); dit.textContent = "Copie impossible : le texte est sélectionné, copiez-le à la main."; } } }), el("button", { type: "button", classe: "btn sec", texte: "Revenir au texte proposé", "data-inf": "proposee", onclick: () => { pv.value = formulePv(i); dit.textContent = ""; } })]), dit]),

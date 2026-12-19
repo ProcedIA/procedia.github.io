@@ -1,5 +1,5 @@
 // Enchaînement des écrans. Un seul écran à la fois ; au verrouillage, tout est retiré de la page.
-import { el, bouton, cadenas } from "./ui.js";
+import { el, bouton, cadenas, roue } from "./ui.js";
 import { VERSION } from "./version.js";
 import { existe, surVerrou, verrouiller } from "./verrou.js";
 import { estOuvert } from "/js/stockage.js";
@@ -30,7 +30,7 @@ const ECRANS = { liaison: ecranLiaison, ordinateurs: ecranOrdinateurs, pack: ecr
 // Écrans de saisie, et la case où chacun garde la sienne.
 const SAISIES = { attestation: "attestation", "req-saisie": "requisition", pv: "pv", note: "note", gav: "gav" };
 // Écran du dessus, pour le bouton Retour. Sans mention : l'accueil.
-const PARENTS = { camera: "cameras", "camera-saisie": "cameras", gav: "outils", frais: "outils", note: "notes", "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", ordinateurs: "reglages", internet: "reglages", liaison: "ordinateurs" };
+const PARENTS = { camera: "cameras", "camera-saisie": "cameras", gav: "garde-a-vue", frais: "outils", note: "notes", "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", ordinateurs: "reglages", internet: "reglages", liaison: "ordinateurs" };
 const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
 
 export function monter(racine) {
@@ -41,7 +41,7 @@ export function monter(racine) {
   function tete(nom, pret) {
     if (!estOuvert()) return [];
     const gauche = nom === "accueil" ? el("div", { classe: "marque" }, [logo(), el("small", { classe: "version", texte: "v" + VERSION.split("-")[0] })]) : el("div", { classe: "retours" }, pret ? [bouton("retour", "‹ Retour", () => retour(), "sec"), bouton("accueil", "Accueil", () => aller("accueil"), "sec")] : []);
-    return [el("div", { classe: "tete" }, [gauche, cadenas(verrouiller)])];
+    return [el("div", { classe: "tete" }, [gauche, el("div", { classe: "tete-droite" }, [nom === "reglages" ? null : roue(() => aller("reglages")), cadenas(verrouiller)])])];
   }
   async function poser(nom, fn, arg, pret = false) {
     const n = ++passage;

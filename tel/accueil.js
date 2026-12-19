@@ -20,14 +20,14 @@ const adresseVideo = () => (video ||= fetch("/img/accueil.mp4").then(r => { if (
 
 export async function ecranAccueil(zone, { aller }) {
   await notes.poserEnCours().catch(x => console.error(x));
-  const p = await pack(), n = await aEnvoyer(), nn = (await notes.aEnvoyer()).length, b = await reprendre(), r = await reprendre("requisition"), pv = await reprendre("pv"), gav = await reprendre("gav"), maj = majPrete();
+  const p = await pack(), n = await aEnvoyer(), nn = (await notes.aEnvoyer()).length, b = await reprendre(), r = await reprendre("requisition"), pv = await reprendre("pv"), maj = majPrete();
   const film = el("video", { muted: true, loop: true, playsInline: true, poster: "/img/oeil.jpg", tabIndex: -1, "aria-hidden": "true" });
   let quitte = false;
   adresseVideo().then(u => { if (quitte) return; film.src = u; return reglerVideoAccueil(film, true); }).catch(e => console.error(e));   // sans vidéo, l'image reste
   const fete = decorAccueil();
   ajouter(zone, el("div", { classe: "cadre-video" }, [film, fete.sur, el("div", { classe: "legende" }, [el("h1", { texte: "Que souhaitez-vous faire ?" }), el("span", { texte: "Vos données restent chiffrées sur ce téléphone" })])]), fete.voeux,
     maj ? el("div", { classe: "info" }, [el("p", { texte: "Une nouvelle version de l'application est prête." }), bouton("maj", "Mettre à jour", maj, "sec")]) : null,
-    el("div", { classe: "tuiles" }, [
+    el("div", { classe: "tuiles carres" }, [
       tuile("attestation", "Attestation de mission", b ? "Reprendre la saisie en cours" : "Remplir, signer, envoyer", () => aller("attestation")),
       tuile("requisitions", "Réquisitions", r ? "Reprendre la saisie en cours" : "Environnement, téléphonie, CHU, scellés, interprète", () => aller(r ? "req-saisie" : "requisitions")),
       tuile("pv", "PV d'interpellation", pv ? "Reprendre la saisie en cours" : "Interpellation et mise à disposition", () => aller("pv")),
@@ -38,17 +38,15 @@ export async function ecranAccueil(zone, { aller }) {
       tuile("cameras", "Caméras", "Autour de moi, responsables, réquisition des images", () => aller("cameras")),
       tuile("infractions", "Infractions", "Liste NATINF, textes, éléments constitutifs", () => aller("infractions")),
       tuile("sites", "Sites", "Accès rapides", () => aller("sites")),
-      tuile("outils", "Outils", gav && !gav.fini ? "Message de garde à vue en cours" : "Message de garde à vue, frais d'interprète", () => aller("outils")),
+      tuile("outils", "Outils", "Frais d'interprète", () => aller("outils")),
     ]),
-    el("p", { classe: "aide", texte: `Pack du ${dateFr(p.creeLe, true)} · version ${VERSION}` }),
-    bouton("reglages", "Réglages du téléphone", () => aller("reglages"), "lien"));
+    el("p", { classe: "aide", texte: `Pack du ${dateFr(p.creeLe, true)} · version ${VERSION}` }));
   return () => { quitte = true; reglerVideoAccueil(film, false); };
 }
 
 export async function ecranOutils(zone, { aller }) {
-  const g = await reprendre("gav");
-  zone.append(el("h1", { texte: "Outils" }), el("div", { classe: "tuiles" }, [
-    tuile("gav", "Message de garde à vue", g ? (g.fini ? "Revoir le dernier message" : "Reprendre la saisie en cours") : "Préparer le message de placement", () => aller("gav")),
+  // Le message de garde à vue est dans la tuile Garde à vue.
+  zone.append(el("h1", { texte: "Outils" }), el("div", { classe: "tuiles carres" }, [
     tuile("frais", "Frais d'interprète", "Calcul rapide", () => aller("frais")),
   ]));
 }
@@ -57,7 +55,7 @@ const NOMS = { resana: "Résana", cyberaide: "CyberAIDE" };
 export async function ecranSites(zone) {
   const liens = Object.entries((await pack()).liens || {}).filter(([, u]) => /^https?:\/\/[^\s/]+/i.test(u));
   zone.append(el("h1", { texte: "Sites" }), liens.length
-    ? el("div", { classe: "tuiles" }, liens.map(([k, u]) => el("a", { classe: "tuile", href: u, target: "_blank", rel: "noopener noreferrer" }, [el("b", { texte: NOMS[k] || k }), el("small", { texte: new URL(u).hostname })])))
+    ? el("div", { classe: "tuiles carres" }, liens.map(([k, u]) => el("a", { classe: "tuile", href: u, target: "_blank", rel: "noopener noreferrer" }, [el("b", { texte: NOMS[k] || k }), el("small", { texte: new URL(u).hostname })])))
     : el("p", { texte: "Le pack ne contient aucun site." }));
 }
 

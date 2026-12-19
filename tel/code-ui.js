@@ -5,6 +5,8 @@ import { creer, ouvrir, attente, toutEffacer } from "./verrou.js";
 
 const saisie = (id, titre, nouveau) => [el("label", { htmlFor: id, texte: titre }), el("input", { id, type: "password", autocomplete: nouveau ? "new-password" : "current-password", autocapitalize: "off", spellcheck: false })];
 const marque = () => el("img", { classe: "logo-code", src: "/img/logo-blanc.png", alt: "Procédia" });
+// Visage stylisé dans quatre coins de cadre, comme l'icône de reconnaissance faciale des téléphones.
+const ICONE_VISAGE = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15V9a5 5 0 0 1 5-5h6M33 4h6a5 5 0 0 1 5 5v6M44 33v6a5 5 0 0 1-5 5h-6M15 44H9a5 5 0 0 1-5-5v-6"/><path d="M16 17v4M32 17v4M24 17v10h-2.5M17 32.5c4 3.5 10 3.5 14 0"/></svg>';
 const surEntree = (c, b) => c.addEventListener("keydown", e => { if (e.key === "Enter") b.click(); });
 
 export function ecranCreation(zone, { suite }) {
@@ -32,12 +34,14 @@ export async function ecranCode(zone, { suite, recommencer }) {
     }
     await suite();
   });
-  const parVisage = (await visage.active()) ? bouton("visage", "Ouvrir avec le visage ou l'empreinte", async () => {
+  const parVisage = (await visage.active()) ? bouton("visage", "", async () => {
     e.dire("");
     try { await visage.ouvrirParVisage(); } catch (err) { return e.dire(visage.MESSAGES[err.message] || visage.MESSAGES.echec, true); }
     await suite();
-  }) : null;
-  ajouter(zone, el("div", { classe: "bandeau-code" }, marque()), parVisage && el("div", { classe: "actions" }, parVisage), ...saisie("code", "Code d'accès", false), e, el("div", { classe: "actions" }, [b,
+  }, "lien icone visage") : null;
+  // Icône seule, sous le champ du code : son nom est dit aux lecteurs d'écran.
+  if (parVisage) { parVisage.setAttribute("aria-label", "Ouvrir avec le visage ou l'empreinte"); parVisage.title = "Ouvrir avec le visage ou l'empreinte"; parVisage.innerHTML = ICONE_VISAGE; }
+  ajouter(zone, el("div", { classe: "bandeau-code" }, marque()), ...saisie("code", "Code d'accès", false), parVisage && el("div", { classe: "par-visage" }, parVisage), e, el("div", { classe: "actions" }, [b,
     bouton("oubli", "Code oublié", async () => {
       if (!(await demander(zone, "Sans le code, rien ne peut être récupéré. Tout effacer sur ce téléphone, y compris les dossiers pas encore envoyés ?", "Tout effacer", { danger: true }))) return;
       if (!(await demander(zone, "Dernière confirmation : les dossiers non envoyés seront perdus.", "Oui, tout effacer", { danger: true }))) return;

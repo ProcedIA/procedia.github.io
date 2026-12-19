@@ -1,5 +1,7 @@
 // Position sur la Terre : coordonnées valables et distance en mètres (formule de haversine). Module pur, partagé avec le téléphone.
 const RAYON = 6371000;
+// Coordonnées du plan écrites en écarts au point précédent : retour aux valeurs entières.
+export const desserrer = a => { const r = [...a]; for (let i = 2; i < r.length; i++) r[i] += r[i - 2]; return r; };
 
 export function coordonnees(e) {
   const lat = e && e.lat, lon = e && e.lon;

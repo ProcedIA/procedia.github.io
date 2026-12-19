@@ -54,7 +54,7 @@ export function saisieDepuis(d) {
 export async function ecranAttestation(zone, ctx, choix) {
   const p = await pack(), b = await reprendre(), enCours = b && b.pre && b.categorie;
   if (enCours && !choix) return formulaire(zone, ctx, p, b);
-  ajouter(zone, el("h1", { texte: "Attestation de mission" }), enCours ? bouton("reprendre", "Reprendre la saisie en cours", () => ctx.aller("attestation")) : null, el("p", { texte: "Pour qui ?" }), el("div", { classe: "tuiles" }, CATEGORIES_ATT.map(c => {
+  ajouter(zone, el("h1", { texte: "Attestation de mission" }), enCours ? bouton("reprendre", "Reprendre la saisie en cours", () => ctx.aller("attestation")) : null, el("p", { texte: "Pour qui ?" }), el("div", { classe: "tuiles carres" }, CATEGORIES_ATT.map(c => {
     const t = el("button", { type: "button", classe: "tuile", "data-categorie": c.id }, el("b", { texte: c.titre }));
     t.addEventListener("click", async () => {
       if (enCours && !(await demander(zone, "Une saisie est en cours. La remplacer par une nouvelle ?", "Remplacer", { danger: true }))) return;

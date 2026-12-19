@@ -34,7 +34,7 @@ export async function ecranRequisitions(zone, ctx) {
   const l = familles(p);
   ajouter(zone, el("h1", { texte: "Réquisitions" }),
     s ? el("div", { classe: "info" }, [el("p", { texte: `Une saisie est en cours : ${s.titre || FAMILLES_REQ[s.famille]}.` }), bouton("reprendre", "La reprendre", () => ctx.aller("req-saisie"))]) : null,
-    el("div", { classe: "tuiles" }, l.map(f => tuile("famille-" + f.id, f.titre, f.id === "environnement" ? "Banques, mairie, fournisseurs, organismes…" : f.texte, () => ctx.aller("req-famille", f.id)))),
+    el("div", { classe: "tuiles carres" }, l.map(f => tuile("famille-" + f.id, f.titre, f.id === "environnement" ? "Banques, mairie, fournisseurs, organismes…" : f.texte, () => ctx.aller("req-famille", f.id)))),
     l.length > 1 ? null : el("p", { classe: "aide", texte: "Pour avoir ici la téléphonie, le CHU, les scellés et l'interprétariat : mettez Procédia à jour sur le poste, puis renvoyez un pack." }));
 }
 export async function ecranFamille(zone, ctx, id) {
@@ -52,7 +52,7 @@ export async function ecranFamille(zone, ctx, id) {
   // Le PV d'environnement et les relevés de frais se font sur le poste.
   const groupes = tuilesFamille(id, p.requisitions).map(g => ({ ...g, tuiles: g.tuiles.filter(t => t.vue === id) })).filter(g => g.tuiles.length);
   ajouter(zone, el("h1", { texte: f.titre }), ...groupes.flatMap((g, i) => [groupes.length > 1 ? el("h2", { texte: g.titre }) : null,
-    el("div", { classe: "tuiles" }, g.tuiles.map((t, n) => tuile(`tuile-${i}-${n}`, t.titre, t.texte === t.titre ? "" : t.texte, () => ouvrir(t))))]));
+    el("div", { classe: "tuiles carres" }, g.tuiles.map((t, n) => tuile(`tuile-${i}-${n}`, t.titre, t.texte === t.titre ? "" : t.texte, () => ouvrir(t))))]));
 }
 
 // ---------- Saisie ----------
