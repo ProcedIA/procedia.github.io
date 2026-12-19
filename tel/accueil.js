@@ -26,7 +26,7 @@ export async function ecranAccueil(zone, { aller }) {
   let quitte = false;
   adresseVideo().then(u => { if (quitte) return; film.src = u; return reglerVideoAccueil(film, true); }).catch(e => console.error(e));   // sans vidéo, l'image reste
   const fete = decorAccueil();
-  // Pack déposé par l'ordinateur principal sur internet : signalé ici, récupéré dans l'écran du pack.
+  // Pack déposé sur internet par un ordinateur relié : signalé ici, récupéré dans l'écran du pack.
   const zPack = el("div", { "data-b": "zone-pack-attente" });
   const retirerPack = surCloche(s => {
     if (quitte) return;

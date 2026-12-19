@@ -33,7 +33,7 @@ export async function ecranLiaison(zone, { aller }) {
   function montrerCode(x, principal) {
     zone.replaceChildren(el("h1", { texte: "Téléphone relié" }), el("p", { texte: "Recopiez ces six chiffres sur l'ordinateur, puis cliquez sur Confirmer :" }),
       el("p", { classe: "code-affiche", texte: x.code.slice(0, 3) + " " + x.code.slice(3), "data-code": x.code }),
-      el("p", { classe: "aide", texte: principal ? "Ensuite, sur le poste, envoyez le pack à ce téléphone." : "C'est tout : pas de pack à envoyer depuis cet ordinateur. Vos réglages viennent toujours du premier." }),
+      el("p", { classe: "aide", texte: principal ? "Ensuite, sur le poste, envoyez le pack à ce téléphone." : "Cet ordinateur peut aussi vous envoyer son pack : il remplacera les réglages en place. Ce n'est pas obligatoire." }),
       el("div", { classe: "actions" }, bouton("suite", "C'est fait", () => aller(principal ? "pack" : "ordinateurs"))));
   }
   zone.append(el("h1", { texte: "Relier à mon poste" }),

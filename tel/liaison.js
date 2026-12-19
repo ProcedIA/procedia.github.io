@@ -1,5 +1,6 @@
 // Ordinateurs reliés et pack de réglages, gardés dans le coffre du téléphone.
-// Le principal (clé « lien ») fournit les réglages ; les autres (« autres-liens ») ne font que recevoir.
+// Tous les ordinateurs reliés ont les mêmes droits : chacun peut envoyer son pack. Le principal (clé « lien ») est celui
+// dont le pack est en place ; un pack venu d'un autre le fait passer principal. Les autres sont dans « autres-liens ».
 import { lire, ecrire, effacer } from "/js/stockage.js";
 import { appliquer, purger } from "./carnet.js";
 import { lireQr, codeConfirmation, ouvrirPack, nomOrdinateur } from "/js/terrain/liaison.js";
@@ -74,13 +75,12 @@ export async function rendrePrincipal(id) {
 }
 
 export async function examinerPack(texte) {
-  const [l, ...autres] = await liens();
-  if (!l) throw new Error("pas-relie");
-  let ouvert;
-  try { ouvert = await ouvrirPack(l, texte); } catch (e) {
-    if (e.message === "autre-telephone" && autres.some(x => x.id === JSON.parse(texte).liaison)) throw new Error("pas-principal");
-    throw e;
-  }
+  const tous = await liens();
+  if (!tous.length) throw new Error("pas-relie");
+  // Le pack porte la liaison de l'ordinateur qui l'a fait : n'importe lequel des ordinateurs reliés.
+  let id = null; try { id = JSON.parse(texte).liaison; } catch { /* ouvrirPack dira le fichier illisible */ }
+  const l = tous.find(x => x.id === id) || tous[0];
+  const ouvert = await ouvrirPack(l, texte);
   const { objet, creeLe } = ouvert;
   if (!objet || typeof objet !== "object") throw new Error("fichier-illisible");
   if (objet.v !== 1) throw new Error("version-inconnue");
@@ -93,6 +93,7 @@ export async function examinerPack(texte) {
 export async function importerPack(texte, { ancien = false } = {}) {
   const p = typeof texte === "string" ? await examinerPack(texte) : texte;
   if (p.plusAncien && !ancien) throw new Error("plus-ancien");
+  if ((await lien())?.id !== p.de) await rendrePrincipal(p.de);   // pack d'un autre ordinateur relié : ses réglages remplacent les précédents
   await ecrire("pack", { ...p.objet, creeLe: p.creeLe, de: p.de });
   const l = await lien(), nom = nomOrdinateur(p.objet.ordinateur);
   if (nom && (!l.nom || l.nom === nomDe(null))) await renommer(l.id, nom);   // relié avant que le QR code ne porte un nom
@@ -104,7 +105,6 @@ export const MESSAGES = {
   "fichier-illisible": "Ce fichier n'est pas un pack de Procédia.",
   "version-inconnue": "Le poste et le téléphone n'ont pas la même version. Mettez à jour les deux, puis refaites le pack.",
   "autre-telephone": "Ce pack a été fait pour un autre téléphone. Sur le poste, choisissez ce téléphone puis renvoyez le pack.",
-  "pas-principal": "Ce pack ne vient pas de l'ordinateur qui fournit vos réglages. Pour en changer : Réglages du téléphone › Mes ordinateurs.",
   "fichier-modifie": "Ce pack est abîmé ou a été modifié. Renvoyez-le depuis le poste.",
   "trop-gros": "Ce fichier est trop gros.", "pas-relie": "Reliez d'abord ce téléphone à votre poste.",
   "navigateur-trop-ancien": "Ce téléphone est trop ancien pour ouvrir le pack : mettez à jour son système ou son navigateur.",
