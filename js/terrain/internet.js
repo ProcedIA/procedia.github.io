@@ -2,6 +2,8 @@
 // de l'utilisateur, sous une seconde enveloppe ouverte par un code qu'il choisit.
 // Un fichier = une branche « envoi/<liaison>/<horodatage>-<aléa> » vers un commit sans parent qui ne contient que lui.
 // L'ordinateur efface la branche après l'import : plus rien n'y mène dans le dépôt. Aucune course entre deux envois.
+// Dans l'autre sens, le pack de l'ordinateur pour un téléphone : branche « pack/<liaison>/… », effacée par le
+// téléphone après l'import ; un nouveau pack efface les précédents de la même liaison.
 // Partagé avec le téléphone (outils/construire-mobile.py).
 import { envelopperTransfert, ouvrirTransfert, chiffrer, dechiffrer, TRANSFERT_MIN } from "../coffre.js";
 
@@ -12,7 +14,9 @@ export const VERIFICATION = 5 * 60 * 1000;   // le poste regarde toutes les 5 mi
 const RE_DEPOT = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})$/;
 const RE_CLE = /^[A-Za-z0-9_]{20,255}$/;
 const RE_LIAISON = /^[A-Za-z0-9_-]{4,60}$/;
-const RE_BRANCHE = /^envoi\/([A-Za-z0-9_-]{4,60})\/(\d{8}T\d{6}Z)-([a-z0-9]{6,12})$/;
+const RE_BRANCHE = /^(envoi|pack)\/([A-Za-z0-9_-]{4,60})\/(\d{8}T\d{6}Z)-([a-z0-9]{6,12})$/;
+export const SENS = Object.freeze({ envoi: "envoi", pack: "pack" });   // envoi : téléphone → ordinateur ; pack : ordinateur → téléphone
+const sensSur = s => { if (!Object.hasOwn(SENS, s)) throw new Error("sens-invalide"); return s; };
 
 // « https://github.com/moi/procedia-envois », « github.com/moi/procedia-envois.git » ou « moi/procedia-envois ».
 export function lireDepot(saisie) {
@@ -87,11 +91,12 @@ export function creerDepot({ depot, cle }, { f = (...a) => fetch(...a) } = {}) {
       if (!d || d.private !== true) throw new Error("depot-public");
       return { nom: d.full_name || lireDepot(depot) };
     },
-    async deposer(liaison, texte) {
+    async deposer(liaison, texte, { sens = "envoi" } = {}) {
+      sensSur(sens);
       if (!RE_LIAISON.test(String(liaison))) throw new Error("liaison-invalide");
       if (utf8(texte).length > TAILLE_MAX) throw new Error("trop-gros");
       await this.verifier();
-      const h = horodatage(), nom = `envoi/${liaison}/${h}-${alea()}`;
+      const h = horodatage(), nom = `${sens}/${liaison}/${h}-${alea()}`;
       const blob = await appel("/git/blobs", { methode: "POST", corps: { content: texte, encoding: "utf-8" }, attendus: [201] });
       const arbre = await appel("/git/trees", { methode: "POST", corps: { tree: [{ path: "envoi.json", mode: "100644", type: "blob", sha: blob.sha }] }, attendus: [201] });
       const commit = await appel("/git/commits", { methode: "POST", corps: { message: "Envoi", tree: arbre.sha, parents: [] }, attendus: [201] });
@@ -99,14 +104,15 @@ export function creerDepot({ depot, cle }, { f = (...a) => fetch(...a) } = {}) {
       return { branche: nom, quand: dateDeBranche(h) };
     },
     // Fichiers en attente pour ces liaisons (celles de ce poste), du plus ancien au plus récent.
-    async lister(liaisons) {
+    async lister(liaisons, { sens = "envoi" } = {}) {
+      sensSur(sens);
       const l = [];
       for (const id of new Set(liaisons)) {
         if (!RE_LIAISON.test(String(id))) continue;
-        const refs = await appel(`/git/matching-refs/heads/envoi/${id}/`);
+        const refs = await appel(`/git/matching-refs/heads/${sens}/${id}/`);
         for (const r of Array.isArray(refs) ? refs : []) {
           const nom = String(r?.ref || "").replace(/^refs\/heads\//, ""), m = RE_BRANCHE.exec(nom);
-          if (m && m[1] === id && /^[0-9a-f]{40}$/.test(r?.object?.sha || "")) l.push({ branche: nom, liaison: id, quand: dateDeBranche(m[2]), commit: r.object.sha });
+          if (m && m[1] === sens && m[2] === id && /^[0-9a-f]{40}$/.test(r?.object?.sha || "")) l.push({ branche: nom, liaison: id, quand: dateDeBranche(m[3]), commit: r.object.sha });
         }
       }
       return l.sort((a, b) => a.branche.localeCompare(b.branche));

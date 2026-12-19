@@ -11,6 +11,7 @@ import { COULEURS, couleur, choisirCouleur } from "./couleur.js";
 import { VERSION } from "./version.js";
 import { reglerVideoAccueil } from "/js/ouverture.js";
 import { decorAccueil } from "./fetes.js";
+import { packEnAttente } from "./internet.js";
 
 const tuile = (nom, titre, texte, fn) => { const b = el("button", { type: "button", classe: "tuile dessinee", "data-b": nom }, [dessin(nom), el("span", {}, [el("b", { texte: titre }), el("small", { texte })])]); b.addEventListener("click", fn); return b; };
 
@@ -25,8 +26,12 @@ export async function ecranAccueil(zone, { aller }) {
   let quitte = false;
   adresseVideo().then(u => { if (quitte) return; film.src = u; return reglerVideoAccueil(film, true); }).catch(e => console.error(e));   // sans vidéo, l'image reste
   const fete = decorAccueil();
+  // Pack déposé par l'ordinateur principal sur internet : signalé ici, récupéré dans l'écran du pack.
+  const zPack = el("div", { "data-b": "zone-pack-attente" });
+  packEnAttente().then(x => { if (!quitte && x) zPack.replaceChildren(el("div", { classe: "info" }, [el("p", { texte: "Un nouveau pack de votre ordinateur vous attend sur internet." }), bouton("pack-attente", "Le récupérer", () => aller("pack"), "sec")])); }).catch(e => console.error(e));
   ajouter(zone, el("div", { classe: "cadre-video" }, [film, fete.sur, el("div", { classe: "legende" }, [el("h1", { texte: "Que souhaitez-vous faire ?" }), el("span", { texte: "Vos données restent chiffrées sur ce téléphone" })])]), fete.voeux,
     maj ? el("div", { classe: "info" }, [el("p", { texte: "Une nouvelle version de l'application est prête." }), bouton("maj", "Mettre à jour", maj, "sec")]) : null,
+    zPack,
     el("div", { classe: "tuiles carres" }, [
       tuile("attestation", "Attestation de mission", b ? "Reprendre la saisie en cours" : "Remplir, signer, envoyer", () => aller("attestation")),
       tuile("requisitions", "Réquisitions", r ? "Reprendre la saisie en cours" : "Environnement, téléphonie, CHU, scellés, interprète", () => aller(r ? "req-saisie" : "requisitions")),

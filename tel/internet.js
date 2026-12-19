@@ -3,7 +3,7 @@
 import { el, ajouter, bouton, champ, etat, demander } from "./ui.js";
 import { lire, ecrire, effacer } from "/js/stockage.js";
 import { lien } from "./liaison.js";
-import { controlerReglage, creerDepot, chiffrerAvecCode, message, CODE_MIN } from "/js/terrain/internet.js";
+import { controlerReglage, creerDepot, chiffrerAvecCode, dechiffrerAvecCode, message, CODE_MIN } from "/js/terrain/internet.js";
 
 const CLE = "internet";
 export const reglage = () => lire(CLE);
@@ -32,6 +32,23 @@ export async function parInternet(zone, fichier, vers, dire) {
   }
 }
 
+// Pack de l'ordinateur principal en attente dans le dépôt (le plus récent), ou null. Sans réglage ni réseau : null.
+export async function packEnAttente() {
+  const r = await reglage(), l = await lien();
+  if (!r || !l || navigator.onLine === false) return null;
+  return (await depotDe(r).lister([l.id], { sens: "pack" })).at(-1) || null;
+}
+// Le texte du pack (encore chiffré pour ce téléphone), ouvert avec le code des envois.
+export async function telechargerPack(x) {
+  const r = await reglage();
+  return dechiffrerAvecCode(await depotDe(r).telecharger(x), r.code);
+}
+// Après l'import : ce pack et les plus anciens de la même liaison sont effacés du dépôt.
+export async function effacerPacks(x) {
+  const d = depotDe(await reglage());
+  for (const y of await d.lister([x.liaison], { sens: "pack" })) if (y.branche <= x.branche) await d.supprimer(y);
+}
+
 export async function ecranInternet(zone, { aller }) {
   const r = (await reglage()) || {}, e = etat();
   const [lDepot, depot] = champ("i-depot", "Dépôt GitHub (privé)", { value: r.depot || "", placeholder: "propriétaire/procedia-envois", autocapitalize: "off", spellcheck: false });
@@ -44,7 +61,7 @@ export async function ecranInternet(zone, { aller }) {
   };
   const dit = x => (x.message === "codes-differents" ? "Les deux codes ne sont pas identiques." : message(x));
   ajouter(zone, el("h1", { texte: "Envoi par internet" }),
-    el("p", { classe: "aide", texte: "Vos dossiers et vos notes partent par GitHub plutôt que par courriel. Ils restent chiffrés pour votre ordinateur, et votre code les protège une seconde fois." }),
+    el("p", { classe: "aide", texte: "Vos dossiers et vos notes partent par GitHub plutôt que par courriel. Ils restent chiffrés pour votre ordinateur, et votre code les protège une seconde fois. Dans l'autre sens, l'ordinateur principal peut y déposer votre pack : l'accueil le signale." }),
     el("p", { classe: "aide", texte: "Le même dépôt, la même clé et le même code se règlent sur l'ordinateur, dans l'écran Téléphone. Demandez l'avis de votre RSSI avant d'y envoyer de vraies procédures." }),
     lDepot, depot, lCle, cle, lCode, code, lCode2, code2, e,
     el("div", { classe: "actions" }, [
