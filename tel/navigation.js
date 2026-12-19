@@ -24,6 +24,7 @@ import { ecranNotes, ecranNote } from "./notes.js";
 import { ecranListes, ecranListe, ecranEntree } from "./carnet-ui.js";
 import { ecranDossiers, ecranArchives, ecranDossier } from "./envois.js";
 import { ecranInternet } from "./internet.js";
+import { cloche, verifierPack, demarrerCloche, oublierCloche } from "./cloche.js";
 
 const ECRANS = { liaison: ecranLiaison, ordinateurs: ecranOrdinateurs, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, listes: ecranListes, liste: ecranListe, entree: ecranEntree, fiches: ecranFiches, fiche: ecranFiche, outils: ecranOutils, gav: ecranGav, infractions: ecranInfractions, cameras: ecranCameras, "garde-a-vue": ecranGardeAVue, camera: ecranCamera, "camera-saisie": ecranCameraSaisie, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, "req-famille": ecranFamille, "req-saisie": ecranSaisie, pv: ecranPv, notes: ecranNotes, note: ecranNote, dossiers: ecranDossiers, archives: ecranArchives, dossier: ecranDossier, internet: ecranInternet };
 
@@ -34,19 +35,22 @@ const PARENTS = { camera: "cameras", "camera-saisie": "cameras", gav: "garde-a-v
 const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
 
 export function monter(racine) {
-  let quitter = null, passage = 0, nomCourant = "", retour = null;
+  let quitter = null, passage = 0, nomCourant = "", retour = null, retirerCloche = null;
   const ctx = { aller, recommencer: ecranVerrou, nom: () => nomCourant, surRetour: fn => { retour = fn; } };
 
   // En haut de chaque écran : Retour, Accueil, Verrouiller. Tant que le téléphone n'est pas prêt, il n'y a nulle part où revenir.
   function tete(nom, pret) {
     if (!estOuvert()) return [];
     const gauche = nom === "accueil" ? el("div", { classe: "marque" }, [logo(), el("small", { classe: "version", texte: "v" + VERSION.split("-")[0] })]) : el("div", { classe: "retours" }, pret ? [bouton("retour", "‹ Retour", () => retour(), "sec"), bouton("accueil", "Accueil", () => aller("accueil"), "sec")] : []);
-    return [el("div", { classe: "tete" }, [gauche, el("div", { classe: "tete-droite" }, [nom === "reglages" ? null : roue(() => aller("reglages")), cadenas(verrouiller)])])];
+    const c = pret ? cloche(() => aller("pack")) : null;
+    if (c) { retirerCloche = c.retirer; verifierPack().catch(() => {}); }
+    return [el("div", { classe: "tete" }, [gauche, el("div", { classe: "tete-droite" }, [c, nom === "reglages" ? null : roue(() => aller("reglages")), cadenas(verrouiller)])])];
   }
   async function poser(nom, fn, arg, pret = false) {
     const n = ++passage;
     try { quitter?.(); } catch (e) { console.error(e); }
     quitter = null; nomCourant = nom; retour = () => aller(PARENTS[nom] || "accueil");
+    retirerCloche?.(); retirerCloche = null;
     const zone = el("main", { "data-ecran": nom });
     racine.replaceChildren(...tete(nom, pret), zone);
     window.scrollTo(0, 0);
@@ -73,6 +77,7 @@ export function monter(racine) {
   const suite = async () => { const n = await derniereSaisie(); if (n) return aller(Object.keys(SAISIES).find(k => SAISIES[k] === n)); const d = await aPartager(); return d ? aller("dossier", d.id) : aller("accueil"); };
   async function ecranVerrou() { return (await existe()) ? poser("code", ecranCode, null) : poser("creation", ecranCreation, null); }
   ctx.suite = suite;
-  const retirer = [brancherBrouillon(), surVerrou(() => { racine.replaceChildren(); ecranVerrou().catch(e => console.error(e)); })];
-  return { aller, demarrer: ecranVerrou, nom: () => nomCourant, demonter: () => { try { quitter?.(); } catch { /* déjà quitté */ } retirer.forEach(f => f()); racine.replaceChildren(); } };
+  demarrerCloche();
+  const retirer = [brancherBrouillon(), surVerrou(() => { retirerCloche?.(); retirerCloche = null; oublierCloche(); racine.replaceChildren(); ecranVerrou().catch(e => console.error(e)); })];
+  return { aller, demarrer: ecranVerrou, nom: () => nomCourant, demonter: () => { try { quitter?.(); } catch { /* déjà quitté */ } retirerCloche?.(); oublierCloche(); retirer.forEach(f => f()); racine.replaceChildren(); } };
 }

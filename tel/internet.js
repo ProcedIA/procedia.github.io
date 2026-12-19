@@ -2,7 +2,7 @@
 // Le fichier part déjà chiffré pour cet ordinateur ; le code l'enveloppe une seconde fois. Le courriel reste possible.
 import { el, ajouter, bouton, champ, etat, demander } from "./ui.js";
 import { lire, ecrire, effacer } from "/js/stockage.js";
-import { lien } from "./liaison.js";
+import { lien, liens } from "./liaison.js";
 import { controlerReglage, creerDepot, chiffrerAvecCode, dechiffrerAvecCode, message, CODE_MIN } from "/js/terrain/internet.js";
 
 const CLE = "internet";
@@ -32,11 +32,13 @@ export async function parInternet(zone, fichier, vers, dire) {
   }
 }
 
-// Pack de l'ordinateur principal en attente dans le dépôt (le plus récent), ou null. Sans réglage ni réseau : null.
+// Pack en attente dans le dépôt (le plus récent), déposé par l'un des ordinateurs reliés, ou null.
+// Sans réglage ni réseau : null.
 export async function packEnAttente() {
-  const r = await reglage(), l = await lien();
-  if (!r || !l || navigator.onLine === false) return null;
-  return (await depotDe(r).lister([l.id], { sens: "pack" })).at(-1) || null;
+  const r = await reglage(), ids = (await liens()).map(l => l.id);
+  if (!r || !ids.length || navigator.onLine === false) return null;
+  const l = await depotDe(r).lister(ids, { sens: "pack" });
+  return l.sort((a, b) => a.quand.localeCompare(b.quand)).at(-1) || null;
 }
 // Le texte du pack (encore chiffré pour ce téléphone), ouvert avec le code des envois.
 export async function telechargerPack(x) {

@@ -27,9 +27,12 @@ a{color:var(--accent)}
 .tete button{min-height:44px;padding:8px 12px;font-size:15.5px;width:auto}
 .tete .icone{display:grid;place-items:center;flex:none;width:44px;padding:0}
 .tete .icone svg{width:26px;height:26px}
-.tete-droite{display:flex;align-items:center;gap:4px;flex:none}
+.tete-droite{display:flex;align-items:center;gap:0;flex:none}
+.tete .tete-droite .icone{width:40px}
+.tete .cloche{position:relative}.tete .cloche[hidden]{display:none}.tete .cloche.en-attente{color:var(--accent)}
+.tete .cloche .pastille{position:absolute;top:4px;right:3px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--rouge,#c0392b);color:#fff;font-size:12px;font-weight:700;line-height:18px;text-align:center}.tete .cloche .pastille[hidden]{display:none}.tete .cloche.en-erreur .pastille{background:var(--orange,#b9770e)}
 .retours{display:flex;gap:8px}
-.marque{display:flex;gap:8px;align-items:center}
+.marque{display:flex;gap:6px;align-items:center;min-width:0}
 .marque .symbole{height:34px;width:auto}
 .marque .mot{height:22px;width:auto}
 .marque .version{color:var(--texte-2);font-size:13.5px;white-space:nowrap}

@@ -2,7 +2,8 @@
 import { el, ajouter, bouton, etat, demander, dateFr } from "./ui.js";
 import { examinerPack, importerPack, pack, MESSAGES } from "./liaison.js";
 import { choisirFichier } from "./fichiers.js";
-import { reglage, packEnAttente, telechargerPack, effacerPacks } from "./internet.js";
+import { reglage, telechargerPack, effacerPacks } from "./internet.js";
+import { verifierPack } from "./cloche.js";
 import { message } from "/js/terrain/internet.js";
 
 export async function ecranPack(zone, { aller }) {
@@ -19,17 +20,19 @@ export async function ecranPack(zone, { aller }) {
     } catch (err) { e.dire(MESSAGES[err.message] || "Ce pack n'a pas pu être ouvert. Rien n'a changé.", true); }
   }
   const recevoir = async f => { if (f) await recevoirTexte(await f.text()); };
-  // Par internet : le dernier pack déposé par l'ordinateur principal.
+  // Par internet : le dernier pack déposé par un ordinateur relié.
   const zNet = el("div", { "data-b": "zone-pack-internet" });
   async function regarderInternet() {
     if (!(await reglage())) return;
     zNet.replaceChildren(el("p", { classe: "aide", texte: "Recherche d'un pack sur internet…" }));
     let x;
-    try { x = await packEnAttente(); } catch (err) { return zNet.replaceChildren(el("p", { classe: "aide", texte: message(err) })); }
+    const s = await verifierPack({ force: true });
+    if (s.erreur) return zNet.replaceChildren(el("p", { classe: "erreur", texte: "Envoi par internet : " + s.erreur }));
+    x = s.pack;
     zNet.replaceChildren(...(x ? [el("p", { texte: `Un pack vous attend sur internet (déposé le ${dateFr(x.quand, true)}).` }), el("div", { classe: "actions" }, bouton("pack-internet", "Récupérer le pack par internet", async () => {
       e.dire("Téléchargement…");
       let texte; try { texte = await telechargerPack(x); } catch (err) { return e.dire(err.message === "code-incorrect" ? "Votre code d'envoi par internet n'ouvre pas ce pack : il doit être le même que sur l'ordinateur." : message(err), true); }
-      await recevoirTexte(texte, () => effacerPacks(x));
+      await recevoirTexte(texte, () => effacerPacks(x).finally(() => verifierPack({ force: true }).catch(() => {})));
     }))] : [el("p", { classe: "aide", texte: "Aucun pack en attente sur internet." })]));
   }
   ajouter(zone, el("h1", { texte: "Importer le pack" }),
