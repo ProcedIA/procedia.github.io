@@ -1,6 +1,7 @@
 // Registre de garde à vue : une fiche par personne. Déroulement, temps de repos, durée et texte du registre.
 import { nouveauMessage, controlerMessage, dateEcrite } from "./message.js";
 import { controlerSuivi } from "../synchro/suivi.js";
+import { nouvellesHeures, controlerHeures } from "./heures.js";
 
 // Ce que l'enquêteur inscrit ; tout le reste du temps est du repos.
 export const TYPES = [["droits", "Notification des droits"], ["droits-prolongation", "Notification des droits (prolongation)"], ["droits-requalification", "Notification des droits (requalification)"],
@@ -25,7 +26,7 @@ const id = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + 
 
 // modele : la fiche précédente, dont on reprend ce qui change rarement (articles, lieu, OPJ, fouille).
 export function nouvelleFiche(modele) {
-  const f = { id: id(), cree: new Date().toISOString(), ...Object.fromEntries(Object.keys(TEXTES).map(k => [k, ""])), motifs: [], periodes: [], message: nouveauMessage() };
+  const f = { id: id(), cree: new Date().toISOString(), ...Object.fromEntries(Object.keys(TEXTES).map(k => [k, ""])), motifs: [], periodes: [], message: nouveauMessage(), heures: nouvellesHeures() };
   f.photo = null;
   if (modele) for (const k of ["cpp", "lieu", "opj", "fouille", "opjTel", "enqueteurs", "enqTel"]) f[k] = modele[k];
   return f;
@@ -41,7 +42,7 @@ export function controlerFiche(v) {
   if (!["", "Oui", "Non"].includes(f.ici)) f.ici = "";
   f.motifs = Array.isArray(v.motifs) ? [...new Set(v.motifs.filter(i => Number.isInteger(i) && i >= 0 && i < MOTIFS.length))].sort() : [];
   f.periodes = Array.isArray(v.periodes) ? v.periodes.slice(0, 300).map(periode).filter(Boolean) : [];
-  f.message = controlerMessage(v.message);
+  f.message = controlerMessage(v.message); f.heures = controlerHeures(v.heures);
   f.photo = v.photo && typeof v.photo === "object" && typeof v.photo.donnees === "string" && v.photo.donnees.length <= PHOTO_MAX && PHOTO.test(v.photo.donnees) && v.photo.largeur > 0 && v.photo.hauteur > 0
     ? { donnees: v.photo.donnees, largeur: Math.round(v.photo.largeur), hauteur: Math.round(v.photo.hauteur) } : null;
   const suivi = controlerSuivi(v.suivi); if (suivi) f.suivi = suivi;   // marques de modification (synchronisation)

@@ -107,22 +107,29 @@ export function decouperEnLots(fichiers, taille = TAILLE_LOT) {
 }
 // Numéro d'un lot : toujours le même pour le même lot, pour que le poste reconnaisse un lot reçu deux fois.
 const idLot = (envoi, n) => `${envoi}-${n}`;
+// Un lot porte toujours la fiche entière (contenu : la série de photos, ou la liste de scellés), et une part des images.
 // morceaux : [{ photo, forme, debut, donnees: Uint8Array }]
-export const composerLot = ({ serie, envoi, n, total, morceaux }) => ({ v: 1, id: idLot(envoi, n), nature: "photos", cree: new Date().toISOString(), envoi: { id: envoi, n, total }, serie: controlerSerie(serie),
+export const faireLot = (nature, contenu, { envoi, n, total, morceaux }) => ({ v: 1, id: idLot(envoi, n), nature, cree: new Date().toISOString(), envoi: { id: envoi, n, total }, ...contenu,
   morceaux: morceaux.map(m => ({ photo: m.photo, forme: m.forme, debut: m.debut, donnees: versB64(m.donnees) })) });
-export function controlerLot(o) {
-  if (!o || o.v !== 1 || o.nature !== "photos" || !o.envoi || !Array.isArray(o.morceaux) || o.morceaux.length > 2 * MAX_PHOTOS) refuser();
-  const serie = controlerSerie(o.serie), total = entier(o.envoi.total, 1, 5000), envoi = { id: id(o.envoi.id), total, n: entier(o.envoi.n, 1, total) };
+// photos : celles de la fiche, déjà contrôlées.
+export function lireLot(o, nature, photos) {
+  if (!o || o.v !== 1 || o.nature !== nature || !o.envoi || !Array.isArray(o.morceaux) || o.morceaux.length > 2 * MAX_PHOTOS) refuser();
+  const total = entier(o.envoi.total, 1, 5000), envoi = { id: id(o.envoi.id), total, n: entier(o.envoi.n, 1, total) };
   if (id(o.id) !== idLot(envoi.id, envoi.n)) refuser();
   const morceaux = o.morceaux.map(m => {
-    const p = serie.photos.find(x => x.id === m?.photo), f = m?.forme === "l" ? p?.l : m?.forme === "o" ? p?.o : null;
+    const p = photos.find(x => x.id === m?.photo), f = m?.forme === "l" ? p?.l : m?.forme === "o" ? p?.o : null;
     if (!f || typeof m.donnees !== "string") refuser();
     let donnees; try { donnees = depuisB64(m.donnees); } catch { refuser(); }
     entier(m.debut, 0, f.octets - 1);
     if (!donnees.length || m.debut + donnees.length > f.octets) refuser();
     return { photo: p.id, forme: m.forme, debut: m.debut, donnees };
   });
-  return { id: o.id, envoi, serie, morceaux };
+  return { id: o.id, envoi, morceaux };
+}
+export const composerLot = ({ serie, ...lot }) => faireLot("photos", { serie: controlerSerie(serie) }, lot);
+export function controlerLot(o) {
+  const serie = controlerSerie(o?.serie);
+  return { ...lireLot(o, "photos", serie.photos), serie };
 }
 // Plages reçues d'un fichier → nombre d'octets couverts, sans compter deux fois ce qui se recouvre.
 export function octetsCouverts(plages) {

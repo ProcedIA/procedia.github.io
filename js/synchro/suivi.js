@@ -1,7 +1,7 @@
 // Suivi des modifications d'une fiche de garde à vue, relu du coffre ou d'un autre appareil : seules les formes attendues
 // sont gardées. À part de fusion.js, car registre.js s'en sert aussi. Le sens de ces données est expliqué dans fusion.js.
 export const MAX_SUPPRIMEES = 500;
-export const RE_ELEMENT = /^[cmop]:[\w-]{1,60}$/, RE_APPAREIL = /^[a-z0-9]{6,12}$/, RE_FICHE = /^[\w-]{1,60}$/, RE_TRACE = /^[a-z0-9]{6,12}\.\d{1,16}$/;
+export const RE_ELEMENT = /^[chmop]:[\w-]{1,60}$/, RE_APPAREIL = /^[a-z0-9]{6,12}$/, RE_FICHE = /^[\w-]{1,60}$/, RE_TRACE = /^[a-z0-9]{6,12}\.\d{1,16}$/;
 // « undefined » passerait pour un numéro : le type d'abord.
 export const estAppareil = v => typeof v === "string" && RE_APPAREIL.test(v);
 export const moment = m => Number.isSafeInteger(m) && m > 0;

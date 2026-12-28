@@ -16,6 +16,7 @@ const DESSINS = {
   pv: '<g stroke="var(--accent)"><path d="M10 5h26l8 8v38H10z"/><path d="M17 14h14M17 21h20M17 28h20"/></g><path d="M18 42l6-6 12-2-8 8-10 4z" stroke="var(--rouge)"/>',
   notes: '<g stroke="var(--accent)"><path d="M8 6h34v26L30 46H8z"/><path d="M42 32H30v14"/><path d="M15 15h20M15 23h20M15 31h8"/></g><path d="M50 12v12M50 30v2" stroke="var(--rouge)"/>',
   photos: '<g stroke="var(--accent)"><path d="M5 16h11l4-7h16l4 7h11v31H5z"/><circle cx="28" cy="31" r="10"/></g><g stroke="var(--rouge)"><circle cx="28" cy="31" r="4"/><path d="M43 23h3"/></g>',
+  scelles: '<g stroke="var(--accent)"><path d="M8 22l14-14h26v26L34 48z"/><circle cx="40" cy="16" r="3"/><path d="M20 28l12 12M26 22l12 12"/></g><path d="M43 13l7-7" stroke="var(--rouge)"/>',
   dossiers: '<g stroke="var(--accent)"><path d="M6 14h16l5 6h23v28H6z"/></g><path d="M28 42V28M22 33l6-6 6 6" stroke="var(--rouge)"/>',
   fiches: '<g stroke="var(--accent)"><path d="M10 8h26v40H10z"/><path d="M16 18l3 3 5-6M16 30l3 3 5-6M28 19h4M28 31h4"/></g><path d="M44 22l-6 12h7l-5 12" stroke="var(--rouge)"/>',
   sites: '<g stroke="var(--accent)"><circle cx="28" cy="28" r="21"/><path d="M7 28h42M28 7c-14 13-14 29 0 42"/></g><path d="M28 7c14 13 14 29 0 42" stroke="var(--rouge)"/>',

@@ -2,6 +2,7 @@
 import * as message from "./message.js";
 import { RE_ELEMENT } from "../synchro/suivi.js";
 import { creerFusion } from "../synchro/fusion.js";
+import { AVIS, OBS_MAX, dire } from "./heures.js";
 import { TEXTES, MOTIFS, controlerFiche, libelle, court } from "./registre.js";
 
 const a = (o, k) => Object.hasOwn(o, k);
@@ -13,7 +14,13 @@ const jourHeure = ([j, h]) => [j && j.split("-").reverse().join("/"), h].filter(
 const groupe = (cles, titre) => ({ cles, titre, lisible: jourHeure });
 const GROUPES = { "c:debut": groupe(["debutJour", "debutHeure"], "Début de la garde à vue"), "c:fin": groupe(["finJour", "finHeure"], "Fin de la garde à vue"), "c:chambre": groupe(["chambreJour", "chambreHeure"], "Entrée en chambre de sûreté"),
   "m:placement": { ...groupe(["jour", "heure"], "Message : date et heure du placement"), message: true } };
-const LONGS = { "c:qualification": TEXTES.qualification, "c:observations": TEXTES.observations, "c:particularites": TEXTES.particularites, "m:faits": message.TEXTES.faits };
+// Heures clés : ce qui est dit ici, jamais ce qui se déduit du registre ou du message.
+const ETATS = { fait: "Fait", sans: "Sans objet", afaire: "À faire" };
+const HEURES = [["h:duree", { cles: ["duree"], ou: f => f.heures, titre: "Heures clés : durée de la mesure", lisible: ([v]) => v && v + " h" }],
+  ["h:prolongations", { cles: ["prolongations"], ou: f => f.heures, titre: "Heures clés : prolongations", lisible: ([v]) => v.split(",").filter(Boolean).map(x => `+ ${x} h`).join(", ") }],
+  ...AVIS.flatMap(([k, t]) => [["h:" + k, { cles: ["etat", "jour", "heure"], ou: f => f.heures.avis[k], titre: `Heures clés : ${t}`, lisible: ([e, j, h]) => [ETATS[e], j && "le " + dire(h ? `${j}T${h}` : j)].filter(Boolean).join(" ") }],
+    [`h:${k}-obs`, { cles: ["obs"], ou: f => f.heures.avis[k], titre: `Heures clés : ${t}, observation`, lisible: ([v]) => v }]])];
+const LONGS = { ...Object.fromEntries(AVIS.map(([k]) => [`h:${k}-obs`, OBS_MAX])), "c:qualification": TEXTES.qualification, "c:observations": TEXTES.observations, "c:particularites": TEXTES.particularites, "m:faits": message.TEXTES.faits };
 const groupees = m => new Set(Object.values(GROUPES).filter(g => !!g.message === m).flatMap(g => g.cles));
 const cadre = v => message.CADRES.find(([k]) => k === v)?.[1] || v, ouiNon = v => (v ? v[0].toUpperCase() + v.slice(1) : "");
 // Champs simples : tous ceux de la fiche et du message ; un champ ajouté plus tard est suivi sans rien écrire ici.
@@ -22,9 +29,9 @@ const CHAMPS = new Map([
   ...Object.keys(TEXTES).filter(k => !groupees(false).has(k)).map(k => ["c:" + k, { cles: [k], titre: TITRES[k] || k, lisible: ([v]) => v }]),
   ...[...Object.keys(message.TEXTES).filter(k => !groupees(true).has(k)), "cadre", ...message.DROITS.map(([k]) => k)]
     .map(k => ["m:" + k, { cles: [k], message: true, titre: TITRES_MESSAGE[k] || "Message : " + (message.DROITS.find(x => x[0] === k)?.[1] || k), lisible: ([v]) => (k === "cadre" ? cadre(v) : message.DROITS.some(x => x[0] === k) ? ouiNon(v) : v) }]),
-  ...Object.entries(GROUPES),
+  ...Object.entries(GROUPES), ...HEURES,
 ]);
-const contenant = (f, c) => (c.message ? f.message : f);
+const contenant = (f, c) => (c.ou ? c.ou(f) : c.message ? f.message : f);
 const texteLigne = p => JSON.stringify([p.type, p.texte, p.du, p.au]);
 
 // { [élément]: valeur } ; un vide n'y figure pas.
@@ -69,7 +76,9 @@ function finir(f, ici, venue, retirer) {
 }
 const nomDe = f => [f.nom.trim().toUpperCase(), f.prenom.trim()].filter(Boolean).join(" ") || f.message.personne.trim() || "Personne à préciser";
 
+// version 2 : heures clés (2026-12-28). Un appareil en 3.11.0 les viderait : il refuse nos fichiers et demande sa mise à jour.
 export const fusion = creerFusion({
+  version: 2, lues: [1, 2],
   nature: "gav", liste: "fiches", mots: { un: "garde à vue", des: "gardes à vue" }, max: 200, parFichier: 50,
   controler: controlerFiche, lisible: (brut, f) => !Array.isArray(brut.periodes) || brut.periodes.length === f.periodes.length,
   valeurs, recopier, montrer, titre: titreElement, longs: LONGS, poser: (f, k, t) => { const c = CHAMPS.get(k); contenant(f, c)[c.cles[0]] = t; }, nomDe, finir,

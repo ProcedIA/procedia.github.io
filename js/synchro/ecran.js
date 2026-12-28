@@ -58,6 +58,7 @@ export function monterSynchro(a) {
   const dire = (textes, erreur = false) => { etat.replaceChildren(...[].concat(textes).filter(Boolean).map(t => el("p", { texte: t }))); etat.classList.toggle("erreur", erreur); };
   const demander = nom => q => demanderChoix(q, { parent: a.dialogue(), autre: nom, ici: a.ici });
   const resteAFaire = nom => `Il reste à faire : ${a.ou(nom)}. L'autre appareil ne reçoit rien tant que vous n'y cliquez pas.`;
+  const pasAJour = (messages, nom) => (messages.some(x => x.synchro?.ancienne) ? `${Maj(nom)} a une version plus ancienne de Procédia : mettez-y l'application à jour, sinon ce qui part d'ici y sera refusé. Rien n'est perdu.` : "");
   // Une action à la fois ; les boutons reviennent quoi qu'il arrive.
   const seul = fn => async () => {
     if (occupe) return;
@@ -88,7 +89,7 @@ export function monterSynchro(a) {
     if (lus.length) {
       const r = await m.recevoir(id, lus.map(x => x[1]), demander(nom));
       if (!r) return dire("Rien n'a changé. Ce qui est arrivé vous attend : cliquez de nouveau sur Synchroniser pour choisir.");
-      textes.push(lus.every(x => x[1].synchro?.accuse) ? `${Nom} a bien reçu vos ${mots.des}.` : direBilan(r, mots));
+      textes.push(lus.every(x => x[1].synchro?.accuse) ? `${Nom} a bien reçu vos ${mots.des}.` : direBilan(r, mots), pasAJour(lus.map(x => x[1]), nom));
       await a.recu(id, lus.map(x => x[1]));
       for (const [x] of lus) await d.supprimer(x).catch(e => console.error(e));   // resté au dépôt : repris sans doublon la fois suivante
     } else if (!textes.length) textes.push(`Rien n'attendait ici venant de ${nom}.`);
@@ -131,7 +132,7 @@ export function monterSynchro(a) {
       const nom = noms.get(id), r = await m.recevoir(id, messages, demander(nom));
       if (!r) { textes.push("Rien n'a changé : reprenez ce fichier quand vous voudrez choisir."); continue; }
       await a.recu(id, messages); await m.noterSynchro(id);
-      textes.push(direBilan(r, mots), (await m.preparer(id, a.options())).length ? `Pour que ${nom} ait aussi ce qui a été écrit ici, envoyez-lui un fichier ou synchronisez.` : "");
+      textes.push(direBilan(r, mots), pasAJour(messages, nom), (await m.preparer(id, a.options())).length ? `Pour que ${nom} ait aussi ce qui a été écrit ici, envoyez-lui un fichier ou synchronisez.` : "");
     }
     dire(textes);
   }

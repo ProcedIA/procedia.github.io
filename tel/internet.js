@@ -75,7 +75,7 @@ export async function ecranInternet(zone, { aller }) {
   };
   const dit = x => (x.message === "codes-differents" ? "Les deux codes ne sont pas identiques." : message(x));
   ajouter(zone, el("h1", { texte: "Envoi par internet" }),
-    el("p", { classe: "aide", texte: "Vos dossiers, notes, caméras et gardes à vue partent par GitHub plutôt que par courriel. Ils restent chiffrés pour votre ordinateur, et votre code les protège une seconde fois. Dans l'autre sens, l'ordinateur principal peut y déposer votre pack : l'accueil le signale." }),
+    el("p", { classe: "aide", texte: "Vos dossiers, notes, photos, scellés, caméras et gardes à vue partent par GitHub plutôt que par courriel. Ils restent chiffrés pour votre ordinateur, et votre code les protège une seconde fois. Dans l'autre sens, l'ordinateur principal peut y déposer votre pack : l'accueil le signale." }),
     el("p", { classe: "aide", texte: "Le même dépôt, la même clé et le même code se règlent sur l'ordinateur, dans l'écran Téléphone. Demandez l'avis de votre RSSI avant d'y envoyer de vraies procédures." }),
     el("p", {}, [el("a", { classe: "btn sec", href: "/docs/notice-envoi-internet.pdf", target: "_blank", rel: "noopener", "data-b": "notice", texte: "Notice pas à pas (PDF)" })]),
     lDepot, depot, lCle, cle, lCode, code, lCode2, code2, e,

@@ -244,6 +244,16 @@ button.pvi-lien{font:inherit;background:none;border:0;min-height:0;width:auto;pa
 .gav-motifs .gav-coche{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-weight:400}.gav-coche input{flex:none;margin-top:4px}
 .gav-lignes{list-style:none;padding:0;margin:10px 0 0}.gav-lignes li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bord)}.gav-lignes li>span:first-child{flex:1 1 220px;min-width:0}.gav-lignes li.repos{color:var(--texte-2)}
 .gav-alertes{color:var(--erreur,#c0392b);margin:8px 0 0;padding-left:20px}
+/* Heures clés */
+.gav-heures{border:1px solid var(--bord);border-left:5px solid var(--accent);border-radius:10px;padding:10px 14px;margin:0 0 12px;min-width:0;overflow-wrap:anywhere}
+.gav-heures[data-etat=proche]{border-color:var(--or);background:color-mix(in srgb,var(--or) 14%,transparent)}.gav-heures[data-etat=depassee]{border-color:var(--rouge);background:color-mix(in srgb,var(--rouge) 12%,transparent)}
+.gav-cles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px 16px}.gav-cles>div{min-width:0}.gav-cles span{display:block;font-size:13px}.gav-cles b{font-size:18px}
+.gav-puces{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}.gav-heures>p{margin:8px 0 0;font-size:13px}
+.gav-puce{font:inherit;font-size:14px;width:auto;min-width:0;max-width:100%;min-height:40px;padding:6px 12px;color:var(--texte);background:transparent;border:1px solid var(--bord);border-radius:20px;cursor:pointer;overflow-wrap:anywhere}
+.gav-puce[data-etat=afaire]{border-color:var(--or);font-weight:700}.gav-puce[data-etat=fait]{border-color:var(--vert)}.gav-puce[data-etat=sans]{color:var(--texte-2)}
+.gav-grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 16px;align-items:start}.gav-avis p{margin:6px 0}.gav-avis .actions{margin:8px 0}
+.gav-verifier{color:var(--rouge)}.gav-reste{display:block}.gav-reste[data-etat=proche]{font-weight:700;color:var(--or)}.gav-reste[data-etat=depassee]{font-weight:700;color:var(--rouge)}
+.gav-heures [hidden],.gav [hidden]{display:none}
 .gav-page{background:#fff;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif;padding:16px 14px;border:1px solid var(--bord);border-radius:4px;box-shadow:0 2px 10px rgba(0,0,0,.15);overflow-wrap:anywhere;min-width:0}
 .gav-page p{margin:0}.gav-page .gav-P4{font-weight:bold}.gav-page .gav-P6,.gav-page .gav-P9{background:#ff0;display:inline-block;min-width:1px}
 .gav-bande{background:#dee6ef;font-weight:bold;font-size:13px;text-align:center;padding:2px;margin:8px 0 4px}.gav-bande.claire{background:none}
@@ -293,3 +303,5 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .synchro-option{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-weight:400;cursor:pointer}.synchro-option input{flex:none;width:auto;margin-top:4px}
 .synchro-option>span{min-width:0}.synchro-option b{display:block}.synchro-valeur{white-space:pre-wrap}
 .synchro-photo{display:block;max-width:min(160px,100%);max-height:200px;border:1px solid var(--bord);border-radius:4px}
+/* Scellés : la description passe à la ligne, une seule ligne ne la montrerait pas */
+.scelle-resume{display:block;overflow-wrap:anywhere;white-space:pre-line}

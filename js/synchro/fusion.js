@@ -40,10 +40,12 @@ const deuxTextes = (x, y) => (x.includes(y) ? x : y.includes(x) ? y : `${x}\n${y
 //   { photo } ; titre(élément) ; longs : { [élément]: taille } des textes qu'on peut garder tous les deux, poser(f, élément, texte)
 //   nomDe(f) ; et, s'il y a lieu : trancher(élément, ici, venue, r) : règle propre, qui revoit « ici », « venu » ou « conflit » ;
 //   finir(f, ici, venue, retirer) : après une fusion sans question.
+//   lues : versions de message lues ici (par défaut, la sienne). Lire une version plus ancienne est sans perte si elle ne sait pas
+//   marquer ce qui a été ajouté depuis : un élément absent et sans marque ne l'emporte jamais.
 // Une donnée ajoutée plus tard à une sorte de fiche est inconnue d'un appareil resté à l'ancienne version, qui la viderait en
 // renvoyant la fiche : passer alors sa « version » à 2, il demandera sa mise à jour au lieu de fusionner.
 export function creerFusion(genre) {
-  const { valeurs, recopier, montrer, longs = {}, version = 1 } = genre;
+  const { valeurs, recopier, montrer, longs = {}, version = 1, lues = [version] } = genre;
   function marquer(f, k, ancienne, h) {
     const s = avecSuivi(f), o = s.d[k]?.[2] ?? (s.d[k] || !ancienne ? undefined : empreinte(ancienne)), m = battre(h);
     s.d[k] = o === undefined ? [m, h.id] : [m, h.id, o]; s.vu[h.id] = m;
@@ -150,7 +152,7 @@ export function creerFusion(genre) {
   function lireMessage(o) {
     const refuser = () => { throw new Error("dossier-invalide"); };
     if (!estObjet(o) || o.nature !== genre.nature || !/^[\w-]{8,60}$/.test(o.id) || !Array.isArray(o[genre.liste])) refuser();
-    if (o.v !== 1 || (o.synchro && o.synchro.v !== version)) throw new Error("version-inconnue");
+    if (o.v !== 1 || (o.synchro && !lues.includes(o.synchro.v))) throw new Error("version-inconnue");
     const s = o.synchro;
     if (s && (!estObjet(s) || !estAppareil(s.appareil) || !moment(s.moment) || !estObjet(s.etat))) refuser();
     const fiches = [];
@@ -162,7 +164,7 @@ export function creerFusion(genre) {
       fiches.push(f);
     }
     if (!s && !fiches.length) refuser();
-    return { nature: o.nature, id: o.id, cree: typeof o.cree === "string" ? o.cree.slice(0, 40) : "", fiches, synchro: s ? { appareil: s.appareil, moment: s.moment, lot: s.lot, lots: s.lots, accuse: s.accuse === true,
+    return { nature: o.nature, id: o.id, cree: typeof o.cree === "string" ? o.cree.slice(0, 40) : "", fiches, synchro: s ? { appareil: s.appareil, moment: s.moment, lot: s.lot, lots: s.lots, accuse: s.accuse === true, ...(s.v < version ? { ancienne: true } : {}),
       etat: Object.fromEntries(Object.entries(s.etat).filter(([k, x]) => RE_FICHE.test(k) && typeof x === "string" && x.length <= 16).slice(0, genre.max)), supprimees: controlerSupprimees(s.supprimees),
       ...(Array.isArray(s.accepte) ? { accepte: s.accepte.filter(x => typeof x === "string" && x.length <= 40).slice(0, 40) } : {}) } : null };
   }

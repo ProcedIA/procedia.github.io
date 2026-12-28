@@ -22,17 +22,18 @@ import { ecranRequisitions, ecranFamille, ecranSaisie } from "./requisitions.js"
 import { ecranPv } from "./pv-interpellation.js";
 import { ecranNotes, ecranNote } from "./notes.js";
 import { ecranPhotos, ecranSerie, reprendreEnAttente } from "./photos.js";
+import * as scelles from "./scelles.js";
 import { ecranListes, ecranListe, ecranEntree } from "./carnet-ui.js";
 import { ecranDossiers, ecranArchives, ecranDossier } from "./envois.js";
 import { ecranInternet } from "./internet.js";
 import { cloche, verifierPack, demarrerCloche, oublierCloche } from "./cloche.js";
 
-const ECRANS = { liaison: ecranLiaison, ordinateurs: ecranOrdinateurs, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, listes: ecranListes, liste: ecranListe, entree: ecranEntree, fiches: ecranFiches, fiche: ecranFiche, outils: ecranOutils, gav: ecranGav, infractions: ecranInfractions, cameras: ecranCameras, "garde-a-vue": ecranGardeAVue, camera: ecranCamera, "camera-saisie": ecranCameraSaisie, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, "req-famille": ecranFamille, "req-saisie": ecranSaisie, pv: ecranPv, notes: ecranNotes, note: ecranNote, photos: ecranPhotos, "photos-serie": ecranSerie, dossiers: ecranDossiers, archives: ecranArchives, dossier: ecranDossier, internet: ecranInternet };
+const ECRANS = { liaison: ecranLiaison, ordinateurs: ecranOrdinateurs, pack: ecranPack, accueil: ecranAccueil, sites: ecranSites, reglages: ecranReglages, listes: ecranListes, liste: ecranListe, entree: ecranEntree, fiches: ecranFiches, fiche: ecranFiche, outils: ecranOutils, gav: ecranGav, infractions: ecranInfractions, cameras: ecranCameras, "garde-a-vue": ecranGardeAVue, camera: ecranCamera, "camera-saisie": ecranCameraSaisie, frais: ecranFrais, attestation: ecranAttestation, requisitions: ecranRequisitions, "req-famille": ecranFamille, "req-saisie": ecranSaisie, pv: ecranPv, notes: ecranNotes, note: ecranNote, photos: ecranPhotos, "photos-serie": ecranSerie, scelles: scelles.ecranListesScelles, "scelles-liste": scelles.ecranListeScelles, scelle: scelles.ecranScelle, dossiers: ecranDossiers, archives: ecranArchives, dossier: ecranDossier, internet: ecranInternet };
 
 // Écrans de saisie, et la case où chacun garde la sienne.
 const SAISIES = { attestation: "attestation", "req-saisie": "requisition", pv: "pv", note: "note", gav: "gav" };
 // Écran du dessus, pour le bouton Retour. Sans mention : l'accueil.
-const PARENTS = { camera: "cameras", "camera-saisie": "cameras", gav: "garde-a-vue", frais: "outils", note: "notes", "photos-serie": "photos", "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", ordinateurs: "reglages", internet: "reglages", liaison: "ordinateurs" };
+const PARENTS = { camera: "cameras", "camera-saisie": "cameras", gav: "garde-a-vue", frais: "outils", note: "notes", "photos-serie": "photos", "scelles-liste": "scelles", scelle: "scelles", "req-famille": "requisitions", "req-saisie": "requisitions", fiche: "fiches", dossier: "dossiers", archives: "dossiers", listes: "reglages", liste: "listes", entree: "listes", pack: "reglages", ordinateurs: "reglages", internet: "reglages", liaison: "ordinateurs" };
 const logo = () => el("picture", { classe: "marque" }, ["symbole", "mot"].map(n => [el("img", { classe: n + " clair", src: `/img/${n}-noir.png`, alt: n === "mot" ? "Procédia" : "" }), el("img", { classe: n + " sombre", src: `/img/${n}-blanc.png`, alt: "" })]).flat());
 
 export function monter(racine) {
@@ -79,8 +80,8 @@ export function monter(racine) {
     return poser(nom, ECRANS[nom], arg, pret);
   }
   // Après l'ouverture : la saisie en cours, sinon l'envoi dont on n'a pas dit s'il était parti, sinon l'accueil.
-  // Photos prises alors que l'application s'était refermée : rangées avant tout.
-  const suite = async () => { const ph = await reprendreEnAttente().catch(e => { console.error(e); return null; }); if (ph) return aller("photos-serie", ph); const n = await derniereSaisie(); if (n) return aller(Object.keys(SAISIES).find(k => SAISIES[k] === n)); const d = await aPartager(); return d ? aller("dossier", d.id) : aller("accueil"); };
+  // Photos prises alors que l'application s'était refermée : rangées avant tout. Puis le scellé resté à l'écran.
+  const suite = async () => { const ph = await reprendreEnAttente().catch(e => { console.error(e); return null; }); if (ph) return aller("photos-serie", ph); const sc = await scelles.aReprendre().catch(e => { console.error(e); return null; }); if (sc) return aller("scelle", sc); const n = await derniereSaisie(); if (n) return aller(Object.keys(SAISIES).find(k => SAISIES[k] === n)); const d = await aPartager(); return d ? aller("dossier", d.id) : aller("accueil"); };
   async function ecranVerrou() { return (await existe()) ? poser("code", ecranCode, null) : poser("creation", ecranCreation, null); }
   ctx.suite = suite;
   demarrerCloche();
