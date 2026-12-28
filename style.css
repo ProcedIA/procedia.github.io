@@ -137,12 +137,17 @@ textarea{min-height:90px}
 .page-pdf{display:block;width:100%;height:auto;margin:0 0 12px;border:1px solid var(--bord);background:#fff}
 .cadre-signature{display:grid;place-items:center;width:100%;height:170px;padding:10px;background:#fff;color:#333;border:2px dashed var(--texte-2);border-radius:var(--rayon-petit)}
 .cadre-signature img{display:block;max-width:100%;max-height:146px;width:auto;height:auto}
-dialog.plein{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));overflow:hidden}
-dialog.plein[open]{display:flex;flex-direction:column;gap:8px}
+.retouches{margin:10px 0}
+dialog.plein{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;padding:0;overflow:hidden}
+.plein-cadre{display:flex;flex-direction:column;gap:8px;width:100%;height:100%;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+/* Page en hauteur : la zone reste en largeur, couchée d'un quart de tour vers la droite (signature-ui.js compte dessus). */
+@media (orientation:portrait){.plein-cadre{position:absolute;top:0;left:0;width:100vh;width:100dvh;height:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);padding:calc(8px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)) calc(10px + env(safe-area-inset-top))}}
 dialog.plein .aide{margin:0;text-align:center;font-size:14px}
 .plein-tete{display:flex;gap:8px}
 .plein-tete button{flex:1;min-height:46px;padding:8px}
-.signature{display:block;flex:1;width:100%;min-height:0;background:#fff;border:2px dashed var(--texte-2);border-radius:var(--rayon-petit);touch-action:none}
+.feuille-signature{position:relative;flex:1;min-height:0;background:#fff;border:2px dashed var(--texte-2);border-radius:var(--rayon-petit);overflow:hidden}
+.ligne-signature{position:absolute;left:6%;right:6%;bottom:28%;border-bottom:2px solid #9a9aa8;pointer-events:none}
+.signature{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none}
 .total{font-size:30px;font-weight:700}
 dl{display:grid;grid-template-columns:minmax(0,110px) minmax(0,1fr);gap:6px 12px;margin:12px 0}
 dt{color:var(--texte-2)}dd{margin:0}
@@ -268,3 +273,23 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .carte-tel .carte-zoom button{width:44px;height:44px;min-height:0;padding:0;font:600 22px/1 system-ui,sans-serif;color:var(--texte);background:var(--carte);border:1px solid var(--bord);border-radius:10px}
 .point-tel:empty{display:none}.point-tel{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px}.point-tel p{margin:0;flex:1 1 180px;min-width:0;overflow-wrap:anywhere}.point-tel button{width:auto}
 .lieux-tel:empty{display:none}.lieux-tel{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:4px 0 8px}.lieux-tel button{width:auto;min-height:40px;text-align:left;overflow-wrap:anywhere}
+/* Photos de terrain */
+.photos-liste{display:grid;gap:14px;margin:12px 0}
+.photo-carte{background:var(--carte);border-radius:var(--rayon);box-shadow:var(--ombre);padding:14px 16px;min-width:0;overflow-wrap:anywhere}
+.photo-carte h3{margin:0 0 8px}.photo-carte img{display:block;width:auto;height:auto;max-width:100%;max-height:300px;border-radius:10px;margin:0 0 6px}
+.photo-carte small{color:var(--texte-2)}
+.photo-boutons{display:flex;gap:8px;align-items:stretch}.photo-boutons button{width:auto;min-width:52px;margin:0}.photo-boutons button:last-child{flex:1 1 auto;min-width:0}
+.photo-boutons .absent{visibility:hidden}
+/* Garde à vue : synchronisation entre le poste et le téléphone */
+.synchro{margin-top:22px;padding-top:6px;border-top:1px solid var(--bord);min-width:0;overflow-wrap:anywhere}
+.synchro select,.synchro input{max-width:420px}
+.synchro-etat p{margin:8px 0;font-weight:600}.synchro-etat.erreur p{color:var(--rouge)}
+.synchro-dates{list-style:none;padding:0;margin:10px 0}.synchro-dates li{margin:4px 0;font-size:14px}
+.synchro details{margin-top:8px}.synchro summary{cursor:pointer;padding:6px 0}
+.synchro-dialogue{box-sizing:border-box;width:min(640px,calc(100vw - 24px));max-width:none;max-height:calc(100vh - 24px);padding:18px;border:1px solid var(--bord);border-radius:10px;background:var(--fond);color:var(--texte);overflow:hidden;overflow-wrap:anywhere}
+.synchro-dialogue[open]{display:flex;flex-direction:column}.synchro-dialogue::backdrop{background:rgba(0,0,0,.45)}
+.synchro-dialogue h2{margin:0 0 8px;font-size:20px}.synchro-dialogue-corps{flex:1 1 auto;min-height:0;overflow-y:auto}
+.synchro-dialogue fieldset{min-width:0}.synchro-dialogue legend{max-width:100%;box-sizing:border-box}
+.synchro-option{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-weight:400;cursor:pointer}.synchro-option input{flex:none;width:auto;margin-top:4px}
+.synchro-option>span{min-width:0}.synchro-option b{display:block}.synchro-valeur{white-space:pre-wrap}
+.synchro-photo{display:block;max-width:min(160px,100%);max-height:200px;border:1px solid var(--bord);border-radius:4px}

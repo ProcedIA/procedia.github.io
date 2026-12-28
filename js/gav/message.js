@@ -3,7 +3,7 @@ export const CADRES = [["preliminaire", "Préliminaire"], ["flagrance", "Flagran
 // clé, question à l'écran, début de la ligne tel qu'il figure dans le modèle du service.
 export const DROITS = [["differe", "Droits différés", "Droits:  Différé  "], ["medecin", "Médecin", "Médecin "], ["avocat", "Avocat", "Avocat  "], ["famille", "Famille", "Famille  "],
   ["employeur", "Employeur", "Employeur  "], ["consulat", "Consulat", "Consulat  "], ["interprete", "Interprète", "Interprète  "]];
-const TEXTES = { personne: 200, neLe: 100, jour: 10, heure: 5, faits: 2000, dateFaits: 200, reference: 200 };
+export const TEXTES = { personne: 200, neLe: 100, jour: 10, heure: 5, faits: 2000, dateFaits: 200, reference: 200 };
 
 export const nouveauMessage = () => ({ ...Object.fromEntries(Object.keys(TEXTES).map(k => [k, ""])), cadre: "", ...Object.fromEntries(DROITS.map(([k]) => [k, ""])) });
 // Saisie relue du stockage : seules les valeurs attendues sont gardées.

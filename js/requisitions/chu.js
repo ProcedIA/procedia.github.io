@@ -5,19 +5,35 @@ import { manquesCommuns } from "./environnement.js";
 import { dateCourte, dateLongue, fileName, splitMails } from "./odt.js";
 import { lignes, net, numeroter, dateClose, momentLong, heuresMinutes, jourCourt, artDeux, artExamen, article, personneDe, refProcedure } from "./textes.js";
 import { enCorps } from "./pieces.js";
+import { GENERIQUES, destinataireChoisi, coordonnees } from "./destinataire.js";
 
 export const ONGLETS = { deces: "Décès", blesse: "Blessé", viol: "Viol" };
 // Réquisitions communes : proposées partout, mais cochées d'office seulement pour un blessé.
 export const COMMUNS = ["acces", "contact", "corg", "sdis"];
 export const cocheeDOffice = (onglet, id) => onglet === "blesse" || !COMMUNS.includes(id);
 
-// commun : procédure, enquêteur, cadre. choix : { med, pf } fiches du médecin et des pompes funèbres.
+// Personnes requises, choisies par le composant commun (destinataire.js). k : case du choix ; ids : réquisitions qu'il sert.
+const role = (id, titre, metiers) => ({ k: "rq_" + id, titre, metiers, ids: [id] });
+export const ROLES_CHU = [
+  { k: "dc_med", titre: "Médecin requis", metiers: ["medecin"], ids: ["med"], exemple: "Docteur Prénom NOM, médecin à …" }, { k: "dc_pf", titre: "Pompes funèbres", metiers: ["pf"], ids: ["enl", "trbs", "cons", "trumj"], exemple: "Nom des pompes funèbres" },
+  role("bs", "Examen body scan", ["medecin"]), role("salle", "Mise à disposition de la salle", ["medecin"]), role("aut", "Autopsie", ["medecin"]), role("exam", "Examen de la victime", ["medecin"]),
+  role("gyn", "Gynécologie", ["medecin"]), role("psy", "Psychologue", ["expert", "medecin"]), role("sang", "Examen et prise de sang", ["medecin"]), role("acces", "Accès au service", ["medecin"]), role("contact", "Contact avec le service", ["medecin"]),
+  role("corg", "Bandes sonores (CORG)", ["autre"]), role("sdis", "Bandes sonores (SDIS)", ["autre"]),
+];
+// Destinataire écrit quand rien d'autre n'est choisi.
+export const generiqueChu = (r, R) => (r.k === "dc_med" ? GENERIQUES.medecin : r.k === "dc_pf" ? GENERIQUES.pf : Object.values(REQS).flat().find(x => x.id === r.ids[0]).dest({ R })) || {};
+export function destinatairesChu(c, R) {
+  const de = k => { const r = ROLES_CHU.find(x => x.k === k), f = destinataireChoisi(R, r.metiers, c, k); return f === undefined ? generiqueChu(r, R) : f; };
+  return { med: de("dc_med"), pf: de("dc_pf"), dest: Object.fromEntries(ROLES_CHU.slice(2).map(r => [r.ids[0], destinataireChoisi(R, r.metiers, c, r.k)]).filter(([, f]) => f !== undefined)) };
+}
+
+// commun : procédure, enquêteur, cadre. choix : { med, pf, dest } de destinatairesChu ; dest : réquisition → fiche, ou null à compléter.
 export function etatChu(commun, c, onglet, choix, R, L) {
   const d = personneDe(c, "dc"), inconnu = !!c.dc_inconnu, qui = d.ident + d.naiss, victime = personneDe(c, "vi"), bl = personneDe(c, "bl");
   return { ...commun, R, L, tab: onglet, ...d, inconnu,
     // « de GRIFFITH Vaughnly né le … » ou « d'un homme non identifié »
     deDefunt: inconnu ? d.g("d'un homme non identifié", "d'une femme non identifiée") : `de ${qui}`, defunt: inconnu ? d.g("un homme non identifié", "une femme non identifiée") : qui,
-    decouverte: c.dc_decDate || "", lieuDec: net(c.dc_lieu), deces: c.dc_decesDate || c.dc_decDate || "", commune: net(c.dc_commune), med: choix.med || null, pf: choix.pf || null,
+    decouverte: c.dc_decDate || "", lieuDec: net(c.dc_lieu), deces: c.dc_decesDate || c.dc_decDate || "", commune: net(c.dc_commune), med: choix.med || null, pf: choix.pf || null, dest: choix.dest || {},
     telContact: net(c.dc_telc), bs: c.dc_bs || "", aut: c.dc_aut || "",
     vi: { ...victime, victime: victime.ident + victime.naiss, faits: net(c.vi_faits) || "viol", quand: net(c.vi_quand), sDate: c.vs_date || "", debut: c.vs_debut || "", fin: c.vs_fin || "", lieu: net(c.vs_lieu), med: net(c.vs_med), medq: net(c.vs_medq), assist: c.vs_assist || "", scelles: lignes(c.vs_scelles) },
     bl: { ...bl, adm: c.bl_adm || "", bless: net(c.bl_bless) || "blessures", vest: !!c.bl_vest },
@@ -124,7 +140,7 @@ export const REQS = {
     { id: "saisie", kind: "pv", court: () => "PV de saisie des prélèvements", titre: () => "Saisie des prélèvements" },
     ACCES, CONTACT, CORG, SDIS],
 };
-export const destinataireChu = (r, s) => (r.dest && r.dest(s)) || {};
+export const destinataireChu = (r, s) => (Object.hasOwn(s.dest, r.id) ? s.dest[r.id] : r.dest && r.dest(s)) || {};
 
 export const SCELLES_DEFAUT = ["1 peignage pubien réalisé sur la victime - scellé n°1/GYN-PEIG",
   ...[["pubis", "à l'écouvillon au niveau pubis", 2, "PUB"], ["anal", "au niveau anal", 3, "ANA"], ["vaginal", "au niveau vaginal", 4, "VAG"], ["buccal", "au niveau buccal", 5, "BUC"], ["phaneres", "au niveau des phanères", 6, "PHA"]].flatMap(([, ou, n, sigle]) => [1, 2].map(i => `1 prélèvement ${ou} - scellé n°${n}/GYN-${sigle}${i}`)),
@@ -187,7 +203,9 @@ const ATTESTATIONS = {
 export function attestationChu(r, s) {
   if (!ATTESTATIONS[r.id]) return null;
   const a = ATTESTATIONS[r.id](s), d = destinataireChu(r, s), ref = refProcedure(s);
-  const presta = a.presta ?? (r.id === "med" || r.id === "aut" ? d.requerons : d.court || d.requerons) ?? "";
-  return { categorie: CATEGORIES[r.id], cle: [ref, r.id, s.date].join("|"), ref, pre: { presta, adresse: a.adresse ?? (a.presta ? s.L.chuAdresse : ""), mail: !a.presta && /@/.test(d.envoi || "") ? splitMails(d.envoi)[0] : "", tel: "",
+  const nomme = !!s.dest[r.id], impose = nomme ? undefined : a.presta;   // une personne choisie remplace l'établissement d'office
+  const presta = impose ?? d.presta ?? (r.id === "med" || r.id === "aut" ? d.requerons : d.court || d.requerons) ?? "";
+  const chez = nomme || d.presta ? coordonnees(d) : { adresse: a.adresse ?? (a.presta ? s.L.chuAdresse : ""), mail: !a.presta && /@/.test(d.envoi || "") ? splitMails(d.envoi)[0] : "", tel: "" };
+  return { categorie: CATEGORIES[r.id], cle: [ref, r.id, s.date].join("|"), ref, pre: { presta, ...chez,
     type: a.type || "autre", txt: a.txt, expType: a.expType, date: a.date ?? s.date, heure: a.heure, from: r.court(s), ref } };
 }

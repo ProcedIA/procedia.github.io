@@ -1,11 +1,12 @@
-// Liaison entre le poste et un téléphone, et les trois fichiers chiffrés qu'ils s'échangent :
+// Liaison entre le poste et un téléphone, et les quatre fichiers chiffrés qu'ils s'échangent :
 // - le pack (poste → téléphone) : réglages et fiches, jamais de donnée de procédure ;
 // - l'envoi (téléphone → poste) : seul le poste relié peut l'ouvrir, pas même le téléphone qui l'a produit ;
+// - la synchronisation (poste → téléphone) : les gardes à vue, chiffrées comme un pack, pour ce seul téléphone ;
 // - le fichier collègue : ouvert par un code propre à ce fichier.
 // Module partagé par le poste et le téléphone. Il ne touche ni à la page, ni au stockage, ni au réseau.
 import { versB64, depuisB64, chiffrer, dechiffrer, envelopperTransfert, ouvrirTransfert, normaliserCleSecours, genererCleSecours } from "../coffre.js";
 
-const QR = "procedia-terrain", PACK = QR + "/pack", ENVOI = QR + "/envoi", COLLEGUE = QR + "/collegue";
+const QR = "procedia-terrain", PACK = QR + "/pack", ENVOI = QR + "/envoi", COLLEGUE = QR + "/collegue", SYNCHRO = QR + "/synchro";
 const VERSION = 1;
 export const TAILLE_MAX_FICHIER = 25 * 1024 * 1024;
 const TAILLE_MAX_CONTENU = 60 * 1024 * 1024;
@@ -25,7 +26,7 @@ export async function creerClesPoste() {
 export const creerLiaison = nom => ({ id: b64url(aleatoire(8)), nom: String(nom || "").trim() || "Téléphone", secret: b64url(aleatoire(32)), creee: new Date().toISOString() });
 
 // Ce que ce poste sait recevoir d'un téléphone, en plus des dossiers. Une lettre chacun dans le QR code.
-export const ACCEPTE = ["ajouts", "familles", "notes", "cameras", "video", "gav"];
+export const ACCEPTE = ["ajouts", "familles", "notes", "cameras", "video", "gav", "photos", "synchro", "requisitions-gav"];
 // Nom d'ordinateur : court, sans caractère invisible ni sens de lecture inversé.
 export const nomOrdinateur = v => (typeof v === "string" ? v : "").replace(/\s+/g, " ").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, "").replace(/ +/g, " ").trim().slice(0, 40).trim();
 
@@ -67,7 +68,7 @@ function lireFichier(texte, format) {
 export function natureFichier(texte) {
   let f;
   try { f = JSON.parse(texte).format; } catch { return null; }
-  return { [PACK]: "pack", [ENVOI]: "poste", [COLLEGUE]: "collegue" }[f] || null;
+  return { [PACK]: "pack", [ENVOI]: "poste", [COLLEGUE]: "collegue", [SYNCHRO]: "synchro" }[f] || null;
 }
 
 // Les champs en clair sont liés au chiffré : en changer un le rend illisible.
@@ -99,25 +100,30 @@ async function lireFlux(flux, limite = Infinity) {
   return tout;
 }
 
-const entetePack = o => ({ format: PACK, v: VERSION, liaison: o.liaison, creeLe: o.creeLe, compression: o.compression, sel: o.sel });
+const entetePack = o => ({ format: o.format, v: VERSION, liaison: o.liaison, creeLe: o.creeLe, compression: o.compression, sel: o.sel });
 
-export async function chiffrerPack(liaison, objet, creeLe = new Date().toISOString()) {
+export const chiffrerPack = (liaison, objet, creeLe) => versTelephone(PACK, liaison, objet, creeLe);
+export const chiffrerSynchro = (liaison, objet) => versTelephone(SYNCHRO, liaison, objet);
+export const ouvrirPack = (lien, texte, options) => duPoste(PACK, lien, texte, options);
+export const ouvrirSynchro = async (lien, texte) => (await duPoste(SYNCHRO, lien, texte)).objet;
+
+async function versTelephone(format, liaison, objet, creeLe = new Date().toISOString()) {
   let octets = enc.encode(JSON.stringify(objet)), compression = "aucune";
   if (typeof CompressionStream === "function") {
     octets = await lireFlux(new Blob([octets]).stream().pipeThrough(new CompressionStream("gzip")));
     compression = "gzip";
   }
   const sel = aleatoire(16);
-  const cle = await cleAes(deB64url(liaison.secret), sel, PACK + "/v1");
-  return sceller(entetePack({ liaison: liaison.id, creeLe, compression, sel: versB64(sel) }), cle, octets);
+  const cle = await cleAes(deB64url(liaison.secret), sel, format + "/v1");
+  return sceller(entetePack({ format, liaison: liaison.id, creeLe, compression, sel: versB64(sel) }), cle, octets);
 }
 
-export async function ouvrirPack(lien, texte, { limite = TAILLE_MAX_CONTENU } = {}) {
-  const o = lireFichier(texte, PACK);
+async function duPoste(format, lien, texte, { limite = TAILLE_MAX_CONTENU } = {}) {
+  const o = lireFichier(texte, format);
   if (o.liaison !== lien.id) throw new Error("autre-telephone");
   let sel;
   try { sel = depuisB64(o.sel); } catch { throw new Error("fichier-illisible"); }
-  let octets = await desceller(entetePack(o), o, await cleAes(deB64url(lien.secret), sel, PACK + "/v1"));
+  let octets = await desceller(entetePack(o), o, await cleAes(deB64url(lien.secret), sel, format + "/v1"));
   if (o.compression === "gzip") {
     if (typeof DecompressionStream !== "function") throw new Error("navigateur-trop-ancien");
     octets = await lireFlux(new Blob([octets]).stream().pipeThrough(new DecompressionStream("gzip")), limite);

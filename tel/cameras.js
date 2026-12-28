@@ -1,32 +1,50 @@
 // Caméras sur le téléphone : celles du poste (pack), recherche autour de soi, fiche du responsable, réquisition des images,
-// et relevé d'une caméra vue sur le terrain (position, photo), envoyé chiffré au poste.
+// relevé d'une caméra vue sur le terrain (position, photo), et caméras synchronisées avec un ordinateur relié, sur un appui.
 import { el, ajouter, bouton, champ, etat, demander, dateFr } from "./ui.js";
 import { lire, ecrire } from "/js/stockage.js";
-import { pack, accepte, nomDe } from "./liaison.js";
-import { choixDestination } from "./ordinateurs.js";
-import { choisirFichier, partager } from "./fichiers.js";
+import { pack, accepte, liens } from "./liaison.js";
+import { choisirFichier } from "./fichiers.js";
 import { oublier, reprendre } from "./brouillon.js";
-import { RETOURS } from "./envois.js";
-import { chiffrerPourPoste } from "/js/terrain/liaison.js";
-import { TYPES, DIRECTIONS, CHAMPS, MAX_PHOTO, MAX_ENVOI_CAMERAS, normaliserCamera, camerasValables, chercherCameras, distanceLisible, lignesFiche, titreCamera, parResponsable, envoiCameras, detenteurs } from "/js/carte/cameras.js";
+import { synchroTelephone, envoiSimple, envoyerSimple, enFichier, nomme } from "./synchro.js";
+import { creerMagasin } from "/js/synchro/magasin.js";
+import { fusion, corriger, sansSuivi } from "/js/carte/fusion.js";
+import { TYPES, DIRECTIONS, CHAMPS, MAX_PHOTO, MAX_ENVOI_CAMERAS, camerasValables, chercherCameras, distanceLisible, lignesFiche, titreCamera, parResponsable, envoiCameras, detenteurs } from "/js/carte/cameras.js";
 import { controlerPlan, chercherLieux, adresseProche, communeDe } from "/js/carte/plan.js";
 import { creerToile } from "/js/carte/toile.js";
 
 // ---------- Rangement ----------
-const CLE = "cameras-tel";   // [{ ...caméra, envoye }] relevées ici
-export const relevees = async () => (await lire(CLE)) || [];
-const garderRelevees = l => ecrire(CLE, l);
-export async function camerasDuPack() { return camerasValables((await pack())?.cameras); }
-// Toutes : celles du poste, puis celles relevées ici (une relevée remplace la fiche de même numéro).
-async function toutes() {
-  const ici = await relevees(), ids = new Set(ici.map(c => c.id));
-  return [...(await camerasDuPack()).filter(c => !ids.has(c.id)), ...ici.map(c => ({ ...c, ici: true }))];
+// Les caméras de ce téléphone : relevées ici, corrigées ici, ou venues d'une synchronisation, photo comprise. Celles du pack
+// restent à part, sans photo. Avant la synchronisation, cette clé ne gardait qu'une liste, avec la date d'envoi dans chaque fiche.
+const CLE = "cameras-tel", ENVOIS = "cameras-envois";   // { [id]: { quand, modifie } } : envoi simple, vers un ordinateur qui ne sait pas synchroniser
+export const magasin = creerMagasin({ cle: CLE, fusion });
+let envois = {};
+async function chargerCameras() {
+  const v = await lire(CLE).catch(() => null);
+  envois = (await lire(ENVOIS).catch(() => null)) || {};
+  if (Array.isArray(v)) { for (const c of v) if (c?.envoye) envois[c.id] = { quand: c.envoye, modifie: c.modifie }; await ecrire(ENVOIS, envois); }
+  await magasin.charger();
+  if (Array.isArray(v)) await magasin.sauver();
 }
-export async function releverCamera(d, maintenant = new Date()) {
-  const avant = (await relevees()).find(c => c.id === d.id);
-  const c = { ...normaliserCamera({ ...d, cree: avant?.cree || maintenant.toISOString(), modifie: maintenant.toISOString() }, maintenant), envoye: null };
-  await garderRelevees([...(await relevees()).filter(x => x.id !== c.id), c]);
-  return c;
+const iciMeme = () => magasin.fiches().map(c => ({ ...c, envoye: envois[c.id]?.modifie === c.modifie ? envois[c.id].quand : null }));
+export async function relevees() { await chargerCameras(); return iciMeme(); }
+export async function camerasDuPack() { return camerasValables((await pack())?.cameras); }
+// Toutes, une seule fois chacune. Une caméra du pack plus récente que celle d'ici est montrée, avec la photo d'ici ; supprimée ici,
+// elle reste cachée.
+async function toutes() { await chargerCameras(); return toutesDejaLues(); }
+async function toutesDejaLues() {
+  const ici = iciMeme(), duPack = new Map((await camerasDuPack()).map(c => [c.id, c])), connues = new Set(ici.map(c => c.id));
+  return [...[...duPack.values()].filter(c => !connues.has(c.id) && !magasin.supprimee(c.id)),
+    ...ici.map(c => { const p = duPack.get(c.id); return { ...(p && p.modifie > c.modifie ? { ...c, ...p, photo: c.photo } : c), ici: true }; })];
+}
+// d : la fiche saisie ; base : la fiche telle qu'affichée à l'ouverture de la saisie (du pack ou d'ici).
+export async function releverCamera(d, maintenant = new Date(), base = null) {
+  await chargerCameras();
+  const ici = magasin.fiches().find(c => c.id === d.id), duPack = base && !ici ? sansSuivi(base) : null;
+  // Caméra du pack corrigée ici : d'abord telle qu'elle est au pack, pour que seul ce qui change soit marqué.
+  if (duPack) await magasin.remplacer([...magasin.fiches(), ...camerasValables([{ ...duPack, photo: "" }])]);
+  const depart = ici || magasin.fiches().find(c => c.id === d.id), c = corriger(depart, d, null, maintenant);
+  await magasin.remplacer([...magasin.fiches().filter(x => x.id !== c.id), c]);
+  return iciMeme().find(x => x.id === c.id);
 }
 
 // ---------- Position (remplaçable pour les essais) ----------
@@ -35,6 +53,7 @@ let lirePosition = () => new Promise((ok, ko) => {
   navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude, precision: p.coords.accuracy }), ko, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
 });
 export const reglerPosition = f => { lirePosition = f; repere = null; };
+export const positionActuelle = () => lirePosition();
 let repere = null;   // dernière position connue, le temps de la session
 
 // Lien vers l'application de cartes du téléphone : seule la position part, et seulement si l'on appuie.
@@ -54,15 +73,12 @@ export async function reduirePhoto(fichier) {
   image.close?.(); throw new Error("photo");
 }
 
-// ---------- Envoi au poste ----------
-const nomJson = o => `Procedia_${o.cree.slice(0, 10)}_${o.id.slice(0, 8)}.json`;
-export async function fichierCameras(liste, vers) {
-  const o = envoiCameras(liste.map(({ envoye, ici, ...c }) => c));
-  return new File([await chiffrerPourPoste(vers, o)], nomJson(o), { type: "application/json" });
-}
+// ---------- Envoi simple au poste ----------
+export const fichierCameras = (liste, vers) => enFichier(envoiCameras(liste), vers);
 async function noterEnvoi(envoyees) {
-  const quand = new Date().toISOString(), parties = new Map(envoyees.map(c => [c.id, c.modifie]));
-  await garderRelevees((await relevees()).map(c => (parties.get(c.id) === c.modifie ? { ...c, envoye: quand } : c)));
+  const quand = new Date().toISOString();
+  for (const c of envoyees) envois[c.id] = { quand, modifie: c.modifie };
+  await ecrire(ENVOIS, envois);
 }
 
 // ---------- Carte : le plan de la circonscription venu du poste, dessiné ici, sans internet ----------
@@ -73,24 +89,30 @@ function carte(plan, cameras, surClic) {
   const toile = el("canvas", { "data-cam": "toile", "aria-label": "Carte de la circonscription : glissez pour vous déplacer, pincez pour zoomer, touchez un endroit pour le choisir." });
   const t = creerToile(toile, { surClic, theme });
   const z = (nom, texte, titre, fn) => { const b = el("button", { type: "button", texte, title: titre, "aria-label": titre, "data-b": nom }); b.addEventListener("click", fn); return b; };
-  const couleurs = new Map(detenteurs(cameras).flatMap(d => d.cameras.map(c => [c.id, d.couleur])));
-  t.plan(plan); t.cameras(cameras, new Set(), id => couleurs.get(id));
-  return { t, noeud: el("div", { classe: "carte-tel" }, [toile, el("div", { classe: "carte-zoom" }, [z("zoom-plus", "+", "Zoomer", () => t.zoomer(1)), z("zoom-moins", "−", "Dézoomer", () => t.zoomer(-1)), z("zoom-tout", "⤢", "Toute la circonscription", () => t.toutVoir())])]) };
+  const montrer = l => { const couleurs = new Map(detenteurs(l).flatMap(d => d.cameras.map(c => [c.id, d.couleur]))); t.cameras(l, new Set(), id => couleurs.get(id)); };
+  t.plan(plan); montrer(cameras);
+  return { t, montrer, noeud: el("div", { classe: "carte-tel" }, [toile, el("div", { classe: "carte-zoom" }, [z("zoom-plus", "+", "Zoomer", () => t.zoomer(1)), z("zoom-moins", "−", "Dézoomer", () => t.zoomer(-1)), z("zoom-tout", "⤢", "Toute la circonscription", () => t.toutVoir())])]) };
 }
 const SANS_PLAN = "Pour avoir la carte, cochez « Carte » dans l'écran Téléphone du poste, puis renvoyez le pack.";
 
 // ---------- Écrans ----------
-const ligneCamera = (aller, { c, metres }) => {
+// dit : ce qu'il faut savoir de cette fiche (à envoyer, à synchroniser), ou "".
+const ligneCamera = (aller, { c, metres }, dit) => {
   const b = el("button", { type: "button", classe: "tuile", "data-camera": c.id }, [el("b", { texte: titreCamera(c) }),
     el("small", { texte: [TYPES[c.type].titre, metres != null ? distanceLisible(metres) : "", c.respNom].filter(Boolean).join(" · ") }),
-    c.ici ? el("small", { texte: c.envoye ? `Relevée ici, envoyée le ${dateFr(c.envoye)}` : "Relevée ici, à envoyer au poste" }) : null]);
+    dit ? el("small", { texte: dit }) : null]);
   b.addEventListener("click", () => aller("camera", c.id));
   return b;
 };
 
 export async function ecranCameras(zone, { aller }) {
-  const l = await toutes(), ici = await relevees(), attente = ici.filter(c => !c.envoye).slice(0, MAX_ENVOI_CAMERAS), envoyees = ici.filter(c => c.envoye);
-  const choix = await choixDestination(() => aller("cameras")), recoit = await accepte("cameras", choix.vers), e = etat();
+  const l = await toutes(), e = etat(), ordinateurs = await liens();
+  const simples = new Map(await Promise.all(ordinateurs.map(async o => [o.id, await envoiSimple("cameras", o)]))), saitSynchroniser = (await Promise.all(ordinateurs.map(o => accepte("synchro", o)))).some(Boolean);
+  const enAttente = () => iciMeme().filter(c => !c.envoye).slice(0, MAX_ENVOI_CAMERAS), envoyees = () => iciMeme().filter(c => c.envoye);
+  const dernier = new Map(iciMeme().map(c => [c.id, c.envoye]));
+  // Ce qu'aucun ordinateur n'a encore, à sa dernière synchronisation.
+  const manquent = ordinateurs.map(o => magasin.aDire(o.id)), nulle = id => manquent.every(m => m.has(id));
+  const dit = c => (!c.ici ? "" : saitSynchroniser ? (nulle(c.id) ? "Sur ce téléphone, à synchroniser" : "") : dernier.get(c.id) ? `Relevée ici, envoyée le ${dateFr(dernier.get(c.id))}` : "Relevée ici, à envoyer au poste");
   const [lq, q] = champ("cam-q", "Chercher (lieu, adresse, responsable…)", { type: "search", maxLength: 120, enterKeyHint: "search" });
   const [lt, t] = champ("cam-type", "Type", { options: [["", "Tous"], ...Object.entries(TYPES).map(([k, x]) => [k, x.titre])] });
   const liste = el("div", { classe: "tuiles", "data-cam": "liste" }), compte = el("p", { classe: "aide", "data-cam": "compte" }), lieux = el("div", { classe: "lieux-tel", "data-cam": "lieux" });
@@ -104,11 +126,14 @@ export async function ecranCameras(zone, { aller }) {
   };
   const m = plan ? carte(plan, l, choisirPoint) : null;
   zone.toile = m?.t;   // pour les essais
+  const vide = el("p", { classe: "info", texte: "Aucune caméra sur ce téléphone. Synchronisez ci-dessous, cochez « Caméras » dans le pack du téléphone sur le poste, ou relevez ici celles que vous voyez sur le terrain." });
+  const recherche = el("div", {}, [lq, q, lieux, lt, t, compte, liste]);
   const afficher = () => {
+    vide.hidden = !!l.length; recherche.hidden = !l.length && !m;   // la première synchronisation peut tout apporter
     if (m) lieux.replaceChildren(...chercherLieux(plan, q.value, 5).map((x, i) => { const b = el("button", { type: "button", classe: "lien", "data-lieu": i, texte: `${x.titre} · ${x.genre}` }); b.addEventListener("click", () => { m.t.aller(x.lon, x.lat, 17); choisirPoint({ lon: x.lon, lat: x.lat }); }); return b; }));
     const r = chercherCameras(l, { texte: q.value, type: t.value, repere });
     compte.textContent = !l.length ? "" : `${r.length} caméra${r.length > 1 ? "s" : ""}${repere ? ", de la plus proche à la plus lointaine" : ""}.`;
-    liste.replaceChildren(...r.slice(0, 200).map(x => ligneCamera(aller, x)));
+    liste.replaceChildren(...r.slice(0, 200).map(x => ligneCamera(aller, x, dit(x.c))));
   };
   q.addEventListener("input", afficher); t.addEventListener("change", afficher);
   const autour = bouton("autour", m ? "Ma position" : repere ? "Mettre à jour ma position" : "Autour de moi", async () => {
@@ -119,27 +144,31 @@ export async function ecranCameras(zone, { aller }) {
     }
     catch { e.dire("Position introuvable. Autorisez la localisation pour Procédia dans les réglages du téléphone, puis réessayez.", true); }
   }, "sec");
-  async function envoyer() {
-    let f; try { f = await fichierCameras(attente, choix.vers); } catch (x) { console.error(x); return e.dire("Le fichier n'a pas pu être préparé.", true); }
-    const r = await partager(f);
-    if (r === "annule") return e.dire("Envoi annulé. Vos caméras restent à envoyer.");
-    e.dire(RETOURS[r]);
-    if (await demander(zone, "Le fichier est-il bien parti ?", "Oui, il est parti")) { await noterEnvoi(attente); await aller("cameras"); }
+  async function envoyer(attente, vers) {
+    let f; try { f = await fichierCameras(attente, vers); } catch (x) { console.error(x); return e.dire("Le fichier n'a pas pu être préparé.", true); }
+    if (await envoyerSimple(zone, e, f, vers)) { await noterEnvoi(attente); await aller("cameras"); }
   }
-  ajouter(zone, el("h1", { texte: "Caméras" }),
-    l.length ? null : el("p", { classe: "info", texte: "Aucune caméra sur ce téléphone. Sur le poste, cochez « Caméras » dans le pack du téléphone, ou relevez ici celles que vous voyez sur le terrain." }),
-    el("div", { classe: "actions" }, [bouton("relever", "Relever une caméra", () => aller("camera-saisie")), l.length || m ? autour : null]), e,
-    m ? m.noeud : el("p", { classe: "aide", texte: SANS_PLAN }), m ? point : null,
-    ...(l.length || m ? [lq, q, lieux, lt, t, compte, liste] : []),
-    ...(attente.length ? [el("h2", { texte: "À envoyer au poste" }), ...choix.vue,
-      recoit ? bouton("envoyer-cameras", `Envoyer ${attente.length} caméra${attente.length > 1 ? "s" : ""} à ${choix.nom}`, envoyer)
-        : el("p", { classe: "info", texte: `${choix.plusieurs ? `« ${nomDe(choix.vers)} »` : "Votre poste"} ne sait pas encore recevoir les caméras. Mettez-y Procédia à jour, puis renvoyez un pack au téléphone. D'ici là, vos caméras sont gardées.` })] : []),
-    envoyees.length ? bouton("effacer-envoyees", `Effacer les caméras envoyées (${envoyees.length})`, async () => {
+  // Ordinateur qui ne sait pas synchroniser : envoi simple, puis effacement de ce qui est parti (sans trace : rien ne sera supprimé ailleurs).
+  async function enPlus(vers) {
+    const attente = enAttente(), parties = envoyees(), l = [];
+    if (attente.length && simples.get(vers.id)) l.push(bouton("envoyer-cameras", `Envoyer ${attente.length} caméra${attente.length > 1 ? "s" : ""} à ${await nomme(vers)}`, () => envoyer(attente, vers)));
+    if (parties.length && !saitSynchroniser) l.push(bouton("effacer-envoyees", `Effacer les caméras envoyées (${parties.length})`, async () => {
       if (await demander(zone, "Effacer du téléphone les caméras déjà envoyées ? Faites-le une fois l'import vérifié sur le poste.", "Effacer", { danger: true })) {
-        const ids = new Set(envoyees.map(c => c.id)); await garderRelevees((await relevees()).filter(c => !ids.has(c.id))); await aller("cameras");
+        const ids = new Set(parties.map(c => c.id)); await magasin.changer(x => ({ ...x, fiches: x.fiches.filter(c => !ids.has(c.id)) })); await aller("cameras");
       }
-    }, "sec") : null);
+    }, "sec"));
+    return l.length ? el("div", {}, l) : null;
+  }
+  const synchro = synchroTelephone(zone, magasin, { enPlus });
+  await synchro.pret;
+  // Une synchronisation a changé les caméras : la liste et la carte suivent, sans perdre ce que l'encart vient de dire.
+  async function relire() { l.splice(0, l.length, ...(await toutesDejaLues())); manquent.splice(0, manquent.length, ...ordinateurs.map(o => magasin.aDire(o.id))); m?.montrer(l); afficher(); }
+  const arreter = magasin.surChangement(() => relire().catch(x => console.error(x)));
+  ajouter(zone, el("h1", { texte: "Caméras" }),
+    vide, el("div", { classe: "actions" }, [bouton("relever", "Relever une caméra", () => aller("camera-saisie")), autour]), e,
+    m ? m.noeud : el("p", { classe: "aide", texte: SANS_PLAN }), m ? point : null, recherche, synchro.noeud);
   afficher();
+  return () => { arreter(); synchro.fermer(); };
 }
 
 export async function ecranCamera(zone, { aller }, id) {
@@ -156,7 +185,7 @@ export async function ecranCamera(zone, { aller }, id) {
       if (!(await demander(zone, "Une autre réquisition est en cours de saisie. La remplacer ?", "Remplacer"))) return;
       await oublier("requisition");
     }
-    await aller("req-saisie", { famille: "video", cameras: groupe.filter(x => coches.has(x.id)).map(({ ici, envoye, photo, ...x }) => x), titre: "Images de vidéoprotection" });
+    await aller("req-saisie", { famille: "video", cameras: groupe.filter(x => coches.has(x.id)).map(({ ici, envoye, photo, suivi, ...x }) => x), titre: "Images de vidéoprotection" });
   };
   ajouter(zone, el("h1", { texte: titreCamera(c) }),
     c.photo ? el("img", { classe: "camera-photo", src: c.photo, alt: "Photo de la caméra" }) : null,
@@ -165,7 +194,7 @@ export async function ecranCamera(zone, { aller }, id) {
     el("p", { classe: "aide", texte: `Position : ${c.lat}, ${c.lon}${repere ? ` – à ${distanceLisible(Math.round(distanceDe(repere, c)))} de vous` : ""}` }),
     el("div", { classe: "actions" }, [el("a", { classe: "btn sec", href: lienPlans(c), target: "_blank", rel: "noopener noreferrer", texte: "Ouvrir dans Plans", "data-b": "plans" }),
       c.tel ? el("a", { classe: "btn sec", href: "tel:" + c.tel.replace(/[^\d+]/g, ""), texte: "Appeler", "data-b": "appeler" }) : null,
-      c.ici ? bouton("modifier", "Modifier", () => aller("camera-saisie", c.id), "sec") : null]),
+      bouton("modifier", "Modifier", () => aller("camera-saisie", c.id), "sec")]),
     el("h2", { texte: "Réquisition des images" }),
     groupe.length > 1 ? el("p", { classe: "aide", texte: "Caméras du même responsable, à joindre à la même réquisition :" }) : null,
     groupe.length > 1 ? el("div", {}, groupe.map(x => {
@@ -174,11 +203,13 @@ export async function ecranCamera(zone, { aller }, id) {
     })) : null, e,
     peutRequerir ? bouton("requerir", "Préparer la réquisition", async () => { if (!coches.size) return e.dire("Cochez au moins une caméra.", true); await requerir(); })
       : el("p", { classe: "info", texte: p?.requisitions?.orgs ? "Votre poste ne sait pas encore recevoir cette réquisition. Mettez-y Procédia à jour, puis renvoyez un pack." : "Les réquisitions demandent un pack du poste avec les réglages des réquisitions." }),
-    c.ici ? bouton("supprimer", "Supprimer cette caméra du téléphone", async () => {
-      if (await demander(zone, c.envoye ? "Supprimer cette caméra du téléphone ?" : "Cette caméra n'a pas été envoyée au poste. La supprimer quand même ?", "Supprimer", { danger: true })) {
-        await garderRelevees((await relevees()).filter(x => x.id !== c.id)); await aller("cameras");
+    bouton("supprimer", "Supprimer cette caméra", async () => {
+      if (await demander(zone, "Supprimer cette caméra de ce téléphone ? À la prochaine synchronisation, l'ordinateur demandera avant de la supprimer aussi.", "Supprimer", { danger: true })) {
+        // Caméra du pack seul : copiée ici d'abord, pour que sa suppression laisse une trace et qu'elle reste cachée.
+        if (!c.ici) await magasin.remplacer([...magasin.fiches(), ...camerasValables([c])]);
+        await magasin.supprimer([c.id]); await aller("cameras");
       }
-    }, "danger") : null);
+    }, "danger"));
 }
 const distanceDe = (a, b) => { const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos(((a.lat + b.lat) / 2) * r), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * 6371000; };
 
@@ -186,7 +217,7 @@ const distanceDe = (a, b) => { const r = Math.PI / 180, x = (b.lon - a.lon) * r 
 // arg : identifiant d'une caméra relevée ici, ou { lon, lat } d'un endroit choisi sur la carte.
 export async function ecranCameraSaisie(zone, { aller, surRetour }, arg) {
   const ou = arg && typeof arg === "object" ? arg : null, id = ou ? null : arg;
-  const avant = id ? (await relevees()).find(c => c.id === id) : null;
+  const avant = id ? (await toutes()).find(c => c.id === id) : null;
   if (id && !avant) return aller("cameras");
   surRetour(() => aller(avant ? "camera" : "cameras", avant?.id));
   const d = { type: "commerce", direction: "", ...(avant || {}) }, e = etat();
@@ -217,7 +248,7 @@ export async function ecranCameraSaisie(zone, { aller, surRetour }, arg) {
     lt, t, ...champs.slice(0, 4).flatMap(([, n]) => n), ld, dir, ...champs.slice(4).flatMap(([, n]) => n), e,
     el("div", { classe: "actions" }, bouton("enregistrer", "Enregistrer", async () => {
       if (!pos) return e.dire(m ? "Placez d'abord la caméra : touchez la carte ou prenez votre position." : "Prenez d'abord la position de la caméra.", true);
-      let c; try { c = await releverCamera(lireForm()); } catch { return e.dire("Fiche incomplète : la position est indispensable.", true); }
+      let c; try { c = await releverCamera(lireForm(), new Date(), avant); } catch { return e.dire("Fiche incomplète : la position est indispensable.", true); }
       await aller("camera", c.id);
     })));
   montrer();

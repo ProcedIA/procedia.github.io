@@ -12,6 +12,12 @@ let fetchEssai = null;
 export const pourEssai = f => { fetchEssai = f; };
 const depotDe = r => creerDepot(r, fetchEssai ? { f: fetchEssai } : {});
 
+// Dépôt d'un fichier déjà chiffré pour un ordinateur relié. Lève une erreur nommée (voir MESSAGES).
+export async function deposer(fichier, vers) {
+  const r = await reglage();
+  await depotDe(r).deposer(vers.id, await chiffrerAvecCode(await fichier.text(), r.code));
+}
+
 // Rend « envoye », « courriel » (continuer par la messagerie) ou « annule ». vers : ordinateur choisi, sinon le principal.
 export async function parInternet(zone, fichier, vers, dire) {
   const r = await reglage();
@@ -22,7 +28,7 @@ export async function parInternet(zone, fichier, vers, dire) {
   const l = vers || (await lien());
   dire("Envoi par internet…");
   try {
-    await depotDe(r).deposer(l.id, await chiffrerAvecCode(await fichier.text(), r.code));
+    await deposer(fichier, l);
     dire("Envoyé par internet. L'ordinateur le signale par sa cloche.");
     return "envoye";
   } catch (e) {
@@ -30,6 +36,12 @@ export async function parInternet(zone, fichier, vers, dire) {
     dire(message(e) + " Rien n'est noté comme envoyé.", true);
     return "annule";
   }
+}
+
+// Synchronisation avec un ordinateur relié (nature : « gav » ou « cameras ») : textes encore chiffrés pour l'appareil. Seulement sur un appui.
+export async function depotSynchro(nature, id) {
+  const r = await reglage(), d = depotDe(r);
+  return { lister: () => d.lister([id], { sens: nature + "-poste" }), lire: async x => dechiffrerAvecCode(await d.telecharger(x), r.code), deposer: async t => d.deposer(id, await chiffrerAvecCode(t, r.code), { sens: nature + "-tel" }), supprimer: x => d.supprimer(x) };
 }
 
 // Pack en attente dans le dépôt (le plus récent), déposé par l'un des ordinateurs reliés, ou null.
@@ -63,7 +75,7 @@ export async function ecranInternet(zone, { aller }) {
   };
   const dit = x => (x.message === "codes-differents" ? "Les deux codes ne sont pas identiques." : message(x));
   ajouter(zone, el("h1", { texte: "Envoi par internet" }),
-    el("p", { classe: "aide", texte: "Vos dossiers et vos notes partent par GitHub plutôt que par courriel. Ils restent chiffrés pour votre ordinateur, et votre code les protège une seconde fois. Dans l'autre sens, l'ordinateur principal peut y déposer votre pack : l'accueil le signale." }),
+    el("p", { classe: "aide", texte: "Vos dossiers, notes, caméras et gardes à vue partent par GitHub plutôt que par courriel. Ils restent chiffrés pour votre ordinateur, et votre code les protège une seconde fois. Dans l'autre sens, l'ordinateur principal peut y déposer votre pack : l'accueil le signale." }),
     el("p", { classe: "aide", texte: "Le même dépôt, la même clé et le même code se règlent sur l'ordinateur, dans l'écran Téléphone. Demandez l'avis de votre RSSI avant d'y envoyer de vraies procédures." }),
     el("p", {}, [el("a", { classe: "btn sec", href: "/docs/notice-envoi-internet.pdf", target: "_blank", rel: "noopener", "data-b": "notice", texte: "Notice pas à pas (PDF)" })]),
     lDepot, depot, lCle, cle, lCode, code, lCode2, code2, e,

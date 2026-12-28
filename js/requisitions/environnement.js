@@ -1,11 +1,12 @@
 // Réquisitions d'environnement (EDF, CAF, banques, mairie…) : texte et manques, communs au poste et au téléphone.
 import { xe, vo, sp, P } from "./odt.js";
+import { ligneMagistrat } from "./cadres.js";
 
 // Ce qui manque au bloc « Procédure ».
 export function manquesCommuns(s){
   const m = [];
   if (!s.pv.trim()) m.push('n° de PV');
-  if (!s.mag && !s.cadre.noMag) m.push(s.cadre.cr ? "juge d'instruction" : 'magistrat');
+  if (!(s.mag || '').trim() && (s.cadre.cr || ligneMagistrat(s))) m.push(s.cadre.cr ? "juge d'instruction" : 'magistrat');
   if (s.cadre.cr && !s.crRef.trim()) m.push('n° de commission rogatoire');
   if (s.cadre.cr && !s.crDate) m.push('date de la commission rogatoire');
   if (s.cadre.cr && !s.crContre.trim()) m.push('information ouverte contre');

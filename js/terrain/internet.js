@@ -4,6 +4,8 @@
 // L'ordinateur efface la branche après l'import : plus rien n'y mène dans le dépôt. Aucune course entre deux envois.
 // Dans l'autre sens, le pack de l'ordinateur pour un téléphone : branche « pack/<liaison>/… », effacée par le
 // téléphone après l'import ; un nouveau pack efface les précédents de la même liaison.
+// Synchronisation : « gav-tel/<liaison>/… » et « gav-poste/<liaison>/… », « cameras-tel/… » et « cameras-poste/… », lues
+// seulement quand on clique.
 // Partagé avec le téléphone (outils/construire-mobile.py).
 import { envelopperTransfert, ouvrirTransfert, chiffrer, dechiffrer, TRANSFERT_MIN } from "../coffre.js";
 
@@ -14,8 +16,9 @@ export const VERIFICATION = 5 * 60 * 1000;   // le poste regarde toutes les 5 mi
 const RE_DEPOT = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})$/;
 const RE_CLE = /^[A-Za-z0-9_]{20,255}$/;
 const RE_LIAISON = /^[A-Za-z0-9_-]{4,60}$/;
-const RE_BRANCHE = /^(envoi|pack)\/([A-Za-z0-9_-]{4,60})\/(\d{8}T\d{6}Z)-([a-z0-9]{6,12})$/;
-export const SENS = Object.freeze({ envoi: "envoi", pack: "pack" });   // envoi : téléphone → ordinateur ; pack : ordinateur → téléphone
+const RE_BRANCHE = /^(envoi|pack|(?:gav|cameras)-(?:tel|poste))\/([A-Za-z0-9_-]{4,60})\/(\d{8}T\d{6}Z)-([a-z0-9]{6,12})$/;
+// envoi : téléphone → ordinateur ; pack : ordinateur → téléphone ; les autres : synchronisation, du téléphone ou du poste.
+export const SENS = Object.freeze(Object.fromEntries(["envoi", "pack", "gav-tel", "gav-poste", "cameras-tel", "cameras-poste"].map(k => [k, k])));
 const sensSur = s => { if (!Object.hasOwn(SENS, s)) throw new Error("sens-invalide"); return s; };
 
 // « https://github.com/moi/procedia-envois », « github.com/moi/procedia-envois.git » ou « moi/procedia-envois ».
@@ -79,6 +82,8 @@ export function creerDepot({ depot, cle }, { f = (...a) => fetch(...a) } = {}) {
       });
     } catch { throw new Error("reseau"); }
     if (attendus.includes(r.status)) return r.status === 204 ? null : r.json();
+    // Trop d'écritures à la suite (GitHub en admet 500 par heure, 4 par fichier envoyé) : à reprendre plus tard.
+    if (r.status === 429 || (r.status === 403 && (r.headers?.get("retry-after") || r.headers?.get("x-ratelimit-remaining") === "0"))) throw new Error("trop-d-envois");
     if (r.status === 401 || r.status === 403) throw new Error("cle-refusee");
     if (r.status === 404) throw new Error("depot-introuvable");
     if (r.status === 409) throw new Error("depot-vide");
@@ -147,6 +152,7 @@ export const MESSAGES = {
   "code-incorrect": "Ce code n'ouvre pas ce fichier.",
   "fichier-illisible": "Ce fichier n'est pas un envoi de Procédia.",
   "fichier-modifie": "Ce fichier a été modifié ou abîmé.",
+  "trop-d-envois": "GitHub demande de patienter : trop d'envois à la suite. Reprenez dans une heure au plus, rien n'est perdu.",
   "trop-gros": "Fichier trop gros pour un envoi par internet.",
   github: "GitHub a répondu par une erreur. Réessayez plus tard, ou envoyez par courriel.",
 };

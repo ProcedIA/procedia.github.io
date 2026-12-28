@@ -10,7 +10,9 @@ export async function chargerPdf() {
 const PAR_LOT = 5;   // pages gardées en même temps : la mémoire d'un téléphone est comptée
 
 export async function afficherPdf(zone, octets) {
-  const doc = await (await chargerPdf()).getDocument({ data: octets.slice(), isEvalSupported: false }).promise;
+  // Images lues par pdf.js et non par le décodeur du navigateur : Safari pose les siennes sans tenir compte de la
+  // transparence du blanc, et les textes placés sous la Marianne disparaissaient à la relecture.
+  const doc = await (await chargerPdf()).getDocument({ data: octets.slice(), isEvalSupported: false, isImageDecoderSupported: false }).promise;
   const pages = el("div"), barre = el("div", { classe: "actions" });
   zone.replaceChildren(pages, barre);
   const montrer = async debut => {

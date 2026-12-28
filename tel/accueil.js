@@ -3,6 +3,7 @@ import { el, ajouter, dessin, bouton, etat, demander, dateFr } from "./ui.js";
 import { pack } from "./liaison.js";
 import { aEnvoyer, nonEnvoyes } from "./dossiers.js";
 import * as notes from "./notes.js";
+import * as photos from "./photos.js";
 import { reprendre } from "./brouillon.js";
 import { toutEffacer } from "./verrou.js";
 import { majPrete } from "./maj.js";
@@ -21,7 +22,7 @@ const adresseVideo = () => (video ||= fetch("/img/accueil.mp4").then(r => { if (
 
 export async function ecranAccueil(zone, { aller }) {
   await notes.poserEnCours().catch(x => console.error(x));
-  const p = await pack(), n = await aEnvoyer(), nn = (await notes.aEnvoyer()).length, b = await reprendre(), r = await reprendre("requisition"), pv = await reprendre("pv"), maj = majPrete();
+  const p = await pack(), n = await aEnvoyer(), nn = (await notes.aEnvoyer()).length, np = (await photos.aEnvoyer()).length, b = await reprendre(), r = await reprendre("requisition"), pv = await reprendre("pv"), maj = majPrete();
   const film = el("video", { muted: true, loop: true, playsInline: true, poster: "/img/oeil.jpg", tabIndex: -1, "aria-hidden": "true" });
   let quitte = false;
   adresseVideo().then(u => { if (quitte) return; film.src = u; return reglerVideoAccueil(film, true); }).catch(e => console.error(e));   // sans vidéo, l'image reste
@@ -41,6 +42,7 @@ export async function ecranAccueil(zone, { aller }) {
       tuile("requisitions", "Réquisitions", r ? "Reprendre la saisie en cours" : "Environnement, téléphonie, CHU, scellés, interprète", () => aller(r ? "req-saisie" : "requisitions")),
       tuile("pv", "PV d'interpellation", pv ? "Reprendre la saisie en cours" : "Interpellation et mise à disposition", () => aller("pv")),
       tuile("notes", "Notes", nn ? `${nn} à envoyer` : "Personne, véhicule, lieu, constatation", () => aller("notes")),
+      tuile("photos", "Photos de terrain", np ? `${np} série${np > 1 ? "s" : ""} à envoyer` : "Prises ici, envoyées au poste", () => aller("photos")),
       tuile("dossiers", "Dossiers à envoyer", n ? `${n} à envoyer` : "Rien en attente", () => aller("dossiers")),
       tuile("fiches", "Fichiers PJ", `${p.fiches.length} fiche${p.fiches.length > 1 ? "s" : ""}, trames et mémos compris`, () => aller("fiches", true)),
       tuile("garde-a-vue", "Garde à vue", "Registre, fiche de surveillance, message", () => aller("garde-a-vue")),
@@ -85,7 +87,8 @@ export async function ecranReglages(zone, { aller, recommencer }) {
     bouton("pack", "Importer un nouveau pack", () => aller("pack"), "sec"), bouton("ordinateurs", "Mes ordinateurs", () => aller("ordinateurs"), "sec"), bouton("internet", "Envoi par internet", () => aller("internet"), "sec"),
     bouton("effacer", "Tout effacer sur ce téléphone", async () => {
       const n = (await nonEnvoyes()) + (await notes.aEnvoyer()).length;
-      if (!(await demander(zone, n ? `${n} dossier(s) ou note(s) pas encore envoyé(s) seront perdus. Tout effacer ?` : "Réglages, fiches et dossiers seront effacés. Continuer ?", "Tout effacer", { danger: true }))) return;
+      const np = (await photos.aEnvoyer()).length, series = `${np} série${np > 1 ? "s" : ""} de photos`;
+      if (!(await demander(zone, np ? `${n ? `${n} dossier(s) ou note(s) et ` : ""}${series} pas encore envoyé(s) seront perdus. Tout effacer ?` : n ? `${n} dossier(s) ou note(s) pas encore envoyé(s) seront perdus. Tout effacer ?` : "Réglages, fiches et dossiers seront effacés. Continuer ?", "Tout effacer", { danger: true }))) return;
       await toutEffacer(); await recommencer();
     }, "danger")]), e, el("p", { classe: "aide", texte: `Version ${VERSION}` }));
 }

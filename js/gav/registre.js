@@ -1,5 +1,6 @@
 // Registre de garde à vue : une fiche par personne. Déroulement, temps de repos, durée et texte du registre.
 import { nouveauMessage, controlerMessage, dateEcrite } from "./message.js";
+import { controlerSuivi } from "../synchro/suivi.js";
 
 // Ce que l'enquêteur inscrit ; tout le reste du temps est du repos.
 export const TYPES = [["droits", "Notification des droits"], ["droits-prolongation", "Notification des droits (prolongation)"], ["droits-requalification", "Notification des droits (requalification)"],
@@ -15,7 +16,7 @@ export const MOTIFS = ["de permettre l'exécution des investigations impliquant 
   "de garantir la mise en oeuvre des mesures destinées à faire cesser le crime ou le délit"];
 export const FOUILLES = ["Oui (fouille sûreté par palpation)", "Oui (fouille intégrale)", "Non"];
 
-const TEXTES = { numero: 100, una: 60, nom: 100, prenom: 100, neLe: 20, neA: 200, profession: 200, domicile: 400, cpp: 300, qualification: 6000, lieu: 200, debutJour: 10, debutHeure: 5, finJour: 10, finHeure: 5, fouille: 200, ici: 10, opj: 200, observations: 4000,
+export const TEXTES = { numero: 100, una: 60, nom: 100, prenom: 100, neLe: 20, neA: 200, profession: 200, domicile: 400, cpp: 300, qualification: 6000, lieu: 200, debutJour: 10, debutHeure: 5, finJour: 10, finHeure: 5, fouille: 200, ici: 10, opj: 200, observations: 4000,
   // Fiche de surveillance
   particularites: 600, motif: 300, opjTel: 40, enqueteurs: 300, enqTel: 40, chambreJour: 10, chambreHeure: 5 };
 const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/, PHOTO_MAX = 600000;
@@ -43,6 +44,7 @@ export function controlerFiche(v) {
   f.message = controlerMessage(v.message);
   f.photo = v.photo && typeof v.photo === "object" && typeof v.photo.donnees === "string" && v.photo.donnees.length <= PHOTO_MAX && PHOTO.test(v.photo.donnees) && v.photo.largeur > 0 && v.photo.hauteur > 0
     ? { donnees: v.photo.donnees, largeur: Math.round(v.photo.largeur), hauteur: Math.round(v.photo.hauteur) } : null;
+  const suivi = controlerSuivi(v.suivi); if (suivi) f.suivi = suivi;   // marques de modification (synchronisation)
   return f;
 }
 // Gardes à vue saisies sur le téléphone, envoyées au poste (photo comprise).
@@ -51,9 +53,9 @@ export const envoiGav = l => ({ v: 1, id: crypto.randomUUID(), nature: "gav", cr
 export const ajouterPeriode = (f, p) => { const x = periode(p); if (x) f.periodes.push(x); return x; };
 export const nomComplet = f => [f.nom.trim().toUpperCase(), f.prenom.trim()].filter(Boolean).join(" ");
 
-const libelle = p => (p.type === "libre" ? p.texte.trim() || "Zone libre" : TYPES.find(([k]) => k === p.type)[1]);
+export const libelle = p => (p.type === "libre" ? p.texte.trim() || "Zone libre" : TYPES.find(([k]) => k === p.type)[1]);
 const moment = (j, h) => (j && h ? `${j}T${h}` : "");
-const court = m => `${m.slice(8, 10)}/${m.slice(5, 7)}/${m.slice(0, 4)} à ${m.slice(11)}`;
+export const court = m => `${m.slice(8, 10)}/${m.slice(5, 7)}/${m.slice(0, 4)} à ${m.slice(11)}`;
 const minutes = m => Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, +m.slice(8, 10), +m.slice(11, 13), +m.slice(14, 16)) / 6e4;
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"], MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 // « Le mercredi 09 décembre 2026 à 17 heures 20 minutes »

@@ -1,10 +1,11 @@
 // Une pièce : tout le texte d'un document, en données simples. Le poste et le téléphone la composent de la même façon,
 // et le téléphone la renvoie telle quelle au poste, qui refait le .odt.
 //   commun       { id, genre, court, titre, fichier }
-//   requisition  { band, requerons, envoi, retour, art, lieu, refus, telco, corps }
+//   requisition  { band, requerons, envoi, retour, art, lieu, refus, telco, corps, sousTitre?, code? }
+//                code (demande du code d'un téléphone, gav.js) : { visa, considerant: [textes], rappels: [textes] }
 //   serment      { entete: [lignes], lieuDate, ref, paras: [textes] }
 //   saisie       { band, jour, heure, lieu, intro, scelles, fin : [textes] }
-// corps : blocs { b: "titre", t }, { b: "ligne", t }, { b: "boite", p: [[[texte, style]…]…] }, { b: "ip", l: [[ip, date, port]…] }.
+// corps : blocs { b: "titre", t, n? } (n : « OBJET » au lieu de « MISSION »), { b: "fiche", l: [[intitulé, valeur]…] }, { b: "ligne", t }, { b: "boite", p: [[[texte, style]…]…] }, { b: "ip", l: [[ip, date, port]…] }.
 import { xe, vo, sp, P, cell, COV, numeroTable, odtRequisition, cartoucheODT, signatureRequise, signatureOpj, dateLongue, heureLongue } from "./odt.js";
 import { signataire } from "./textes.js";
 
@@ -18,8 +19,9 @@ const passage = ([t, s = ""]) => {
   return s.includes("g") ? sp("Tb", x) : s === "i" ? sp("Ti", x) : s === "e" ? '<text:s text:c="3"/>' + x : x;
 };
 const BLOCS = {
-  titre: b => P("Pind", sp("Tb", "MISSION :") + (b.t == null ? "" : " " + xe(b.t))),
+  titre: b => P("Pind", sp("Tb", (b.n || "MISSION") + " :") + (b.t == null ? "" : " " + xe(b.t))),
   ligne: b => P("Pind", xe(b.t)),
+  fiche: b => b.l.map(([t, v]) => P("Pid", sp("Tbu", xe(t)) + " : " + vo(v, t.toLowerCase()))).join(""),
   boite: (b, n) => `<table:table table:name="Mission_${n}" table:style-name="TBox"><table:table-column table:style-name="TBox.A"/><table:table-row><table:table-cell table:style-name="CB" office:value-type="string">${b.p.map(p => P("Pbox", p.map(passage).join(""))).join("")}</table:table-cell></table:table-row></table:table>`,
   ip: (b, n) => `<table:table table:name="IP_${n}" table:style-name="TBox"><table:table-column table:style-name="TIP.A"/><table:table-column table:style-name="TIP.B"/><table:table-column table:style-name="TIP.C"/>
           <table:table-row>${["IP", "DATE CIBLE", "PORT"].map(t => cell("CHd", "Pipb", t)).join("")}</table:table-row>

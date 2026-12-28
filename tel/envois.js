@@ -8,7 +8,7 @@ import * as dossiers from "./dossiers.js";
 import { garder, reprendre } from "./brouillon.js";
 import { afficherPdf } from "./pdf-vue.js";
 import { glissable } from "./glisser.js";
-import { saisieDepuis } from "./attestation.js";
+import { saisieDepuis, saisieDeMission } from "./attestation.js";
 import { depuisB64 } from "/js/coffre.js";
 import { chiffrerPourPoste, chiffrerPourCollegue, genererCodeCollegue } from "/js/terrain/liaison.js";
 import { saisieDepuisRequisition } from "./requisitions.js";
@@ -19,7 +19,7 @@ import { nomsDocuments, odtDuDocument } from "/js/requisitions/depuis-dossier.js
 import { controlerDossier, corrigerDossier, destinataireAutorise, documentsDe, titreDossier, procedureDe, compteDe, FAMILLES_REQ } from "/js/terrain/dossier.js";
 import { envoiNotes } from "/js/terrain/notes.js";
 import { pvOdt, nomPv } from "/js/pv-interpellation/odt.js";
-import { CATEGORIES_ATT } from "/js/requisitions/categories-att.js";
+import { titreMetierDossier } from "/js/requisitions/categories-att.js";
 
 // Nom neutre : ni la personne ni la procédure ne se lisent dans la boîte aux lettres.
 const nomJson = d => `Procedia_${d.signe.slice(0, 10)}_${d.id.slice(0, 8)}.json`;
@@ -58,8 +58,8 @@ export async function fichierCollegue(d) { const code = genererCodeCollegue(); r
 export const fichierPdf = (d, n = 0) => { const p = documentsDe(d)[n]; return new File([depuisB64(p.base64)], p.nom, { type: "application/pdf" }); };
 // Version modifiable d'une réquisition : recomposée sans signature ni Marianne.
 export const fichierOdt = async (d, n) => d.nature === "interpellation" ? new File([pvOdt((await pack()).pvInterpellation, d.pre)], nomPv(d.pre), { type: "application/vnd.oasis.opendocument.text" }) : new File([await odtDuDocument(d.pre, d.documents[n], d.famille)], nomsDocuments(d.pre, d.documents, "odt")[n], { type: "application/vnd.oasis.opendocument.text" });
-// Un procès-verbal de saisie n'est destiné à personne d'autre que le service.
-const interne = (d, n) => d.documents?.[n]?.org.genre === "saisie";
+// Un procès-verbal de saisie, ou la demande du code d'un téléphone (il peut y être écrit), n'est destiné à personne d'autre que le service.
+const interne = (d, n) => d.documents?.[n]?.org.genre === "saisie" || !!d.documents?.[n]?.org.code;
 // Un organisme peut avoir plusieurs adresses ; une personne n'en a qu'une.
 function destinataires(d, saisie, n) {
   const l = (d.nature === "requisition" ? splitMails(saisie) : [saisie]).map(a => destinataireAutorise(a, interne(d, n) ? "proces-verbal" : d.nature));
@@ -71,7 +71,7 @@ export async function envoyerALaPersonne(d, saisie, envoyer = partager, n = 0) {
 }
 
 const titre = titreDossier;
-const sorte = d => (d.nature === "interpellation" ? "PV d'interpellation" : d.nature === "requisition" ? `${compteDe(d)} – ${FAMILLES_REQ[d.famille]}` : "Attestation – " + (CATEGORIES_ATT.find(c => c.id === d.categorie)?.titre || ""));
+const sorte = d => (d.nature === "interpellation" ? "PV d'interpellation" : d.nature === "requisition" ? `${compteDe(d)} – ${FAMILLES_REQ[d.famille]}` : "Attestation – " + titreMetierDossier(d));
 const fini = d => (d.nature === "interpellation" ? "terminé" : "signé");
 export const RETOURS = { partage: "", annule: "Envoi annulé. Le dossier reste à envoyer.", enregistre: "Ce téléphone ne partage pas ce fichier directement : il est enregistré dans les téléchargements. Joignez-le à un message.", refuse: "Ce téléphone ne partage pas les .odt. Importez le dossier sur votre poste : il refait la version modifiable." };
 const POIDS_COURRIEL = 5 * 1048576;
@@ -190,10 +190,23 @@ export async function ecranDossier(zone, { aller }, id) {
         const r = await partager(f, { telecharger: null }); dit.dire(r === "partage" ? "Adresse copiée : collez-la dans le message." : RETOURS[r]);
       }, "sec")), dit];
   }
+  // Attestation de la mission demandée : reprise de la réquisition, tant que le dossier est sur ce téléphone.
+  function attestation() {
+    const l = d.documents.map((x, n) => [x, n]).filter(([x]) => (!x.org.genre || x.org.genre === "requisition") && !x.org.code && x.reception?.reponse !== "refus").sort(([a], [b]) => !!b.att - !!a.att);
+    if (!l.length) return [];
+    return [el("h2", { texte: "Attestation de mission" }), el("p", { classe: "aide", texte: "Une fois la mission faite : la personne requise, la procédure et l'enquêteur sont repris de la réquisition." }),
+      ...(l.length > 1 ? champ("d-mission", "Pour quelle réquisition ?", { options: l.map(([x, n]) => [String(n), x.org.court || x.org.titre]) }) : []),
+      el("div", { classe: "actions" }, bouton("attestation", "Établir l'attestation de mission", async () => {
+        if ((await reprendre()) && !(await demander(zone, "Une autre attestation est en cours de saisie. La remplacer ?", "Remplacer"))) return;
+        garder(saisieDeMission(await pack(), d, d.documents[+(zone.querySelector("#d-mission")?.value ?? l[0][1])]));
+        await aller("attestation");
+      }, "sec"))];
+  }
   zone.append(el("h1", { texte: titre(d) }),
     el("dl", {}, [["Document", sorte(d)], ["Procédure", procedureDe(d)], [pv ? "Terminé le" : "Signé le", dateFr(d.signe, true)], ["État", d.envoye ? ditEnvoye(d) : "À envoyer au poste"]].flatMap(([t, v]) => [el("dt", { texte: t }), el("dd", { texte: v })])),
     ...(requisition || pv ? [] : voir("relire", 0)), e,
     ...(d.partage && !d.envoye ? [el("div", { classe: "alerte" }, [el("p", { texte: `Partage lancé le ${dateFr(d.partage, true)}. Le fichier est-il bien parti vers ${choix.plusieurs && d.partageVers ? `« ${d.partageVers} »` : "votre poste"} ?` }), bouton("deja-parti", "Oui, il est parti", parti), bouton("pas-parti", "Non", async () => { await noter({ partage: null }); await aller("dossier", d.id); }, "sec")])] : []),
+    ...(requisition ? attestation() : []),
     el("h2", { texte: choix.plusieurs ? "À l'un de mes ordinateurs" : "À mon poste" }), el("p", { classe: "aide", texte: (choix.plusieurs ? "Fichier chiffré que seul l'ordinateur choisi ouvre. " : "Fichier chiffré que seul votre poste ouvre. ") + consigne }), zVers, poids, el("div", { classe: "actions" }, [versPoste, d.envoye ? null : bouton("marquer", "Marquer comme envoyé", parti, "sec")].filter(Boolean)),
     ...(pv ? [] : requisition ? [el("h2", { texte: d.famille !== "environnement" ? (d.documents.length > 1 ? "Aux destinataires" : "Au destinataire") : d.documents.length > 1 ? "Aux organismes requis" : "À l'organisme requis" }), el("p", { classe: "aide", texte: "Un envoi par document : le PDF signé, en clair. Vérifiez bien l'adresse." }), ...d.documents.map(parOrganisme)]
       : [el("h2", { texte: "À la personne concernée" }), el("p", { classe: "aide", texte: "Le PDF signé, en clair. Vérifiez bien l'adresse." }), ...envoi(0, "", "Son adresse", d.pre.mail || "", (t, rouge) => e.dire(t, rouge))]),

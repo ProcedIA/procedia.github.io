@@ -4,12 +4,14 @@ import { pack } from "./liaison.js";
 import { garder, reprendre, oublier } from "./brouillon.js";
 import { proposer } from "./carnet-ui.js";
 import { ranger } from "./dossiers.js";
-import { signerPleinEcran } from "./signature-ui.js";
+import { signerPleinEcran, tournerSignature } from "./signature-ui.js";
 import { afficherPdf } from "./pdf-vue.js";
 import { depuisB64, versB64 } from "/js/coffre.js";
 import { ATT_TYPES, valeursAttestation, manquesAttestation, remplirAttestation, lireReference, figerPdf } from "/js/attestation-officielle.js";
-import { CATEGORIES_ATT, CATEGORIE_PAR_TYPE, TYPE_PAR_CATEGORIE, STATUTS } from "/js/requisitions/categories-att.js";
-import { marianneDe } from "/js/requisitions/mariannes.js";
+import { CATEGORIE_PAR_TYPE, TYPE_PAR_CATEGORIE, STATUTS, tousMetiers, rangementDe, metierPourTitre, titreMetierDossier } from "/js/requisitions/categories-att.js";
+import { splitMails } from "/js/requisitions/odt.js";
+import { prestataireRequis } from "/js/requisitions/destinataire.js";
+import { marianneDe, cadrerMarianne } from "/js/requisitions/mariannes.js";
 import { nouveauDossier, figerDossier } from "/js/terrain/dossier.js";
 
 const HORAIRE = ["interp", "retr", "sang", "prel"], FIN = ["interp", "retr"], LIEU = ["interp", "trad", "retr"];
@@ -19,8 +21,8 @@ const typesDe = categorie => { const l = Object.keys(CATEGORIE_PAR_TYPE).filter(
 const marianne = (p, ref) => marianneDe(p.mariannes, lireReference(ref)?.code);
 
 // ---------- Document ----------
-function remplir(pre, p, ajouts) {
-  const pdf = remplirAttestation(depuisB64(p.modele.pdf), p.modele.meta, valeursAttestation(pre), { marianne: marianne(p, pre.ref), ...ajouts });
+async function remplir(pre, p, ajouts) {
+  const pdf = remplirAttestation(depuisB64(p.modele.pdf), p.modele.meta, valeursAttestation(pre), { marianne: await cadrerMarianne(marianne(p, pre.ref)), ...ajouts });
   if (pdf.coupes.length) throw Object.assign(new Error("texte-coupe"), { champs: pdf.coupes.map(c => CHAMPS_PDF[c] || c) });
   return figerPdf(pdf);
 }
@@ -40,21 +42,44 @@ function enqueteurs(p) {
 const service = (p, mail) => [p.unite?.serviceCourt, mail].filter(Boolean).join(" - ");
 
 // La saisie en cours garde la référence en trois cases ; « ref » n'est composée qu'une fois le n° de PV connu.
-export function saisieNeuve(p, categorie) {
+// metier : une des entrées de « Pour qui ? ». Hors des catégories du formulaire, son titre accompagne la catégorie « autre ».
+export function saisieNeuve(p, metier) {
+  const { categorie, metier: hors } = rangementDe(metier), titre = hors && tousMetiers(p.metiers).find(m => m.id === hors)?.titre;
   const u = p.unite || {}, e = enqueteurs(p)[0] || {}, jour = aujourdhui();
-  return { categorie, code: u.codes?.[0] || "", pv: "", annee: jour.slice(0, 4), pre: { type: typesDe(categorie)[0], presta: "", adresse: "", mail: "", tel: "", statut: "", txt: "", date: jour, heure: "", fin: "", pages: "", lieu: "site",
+  return { categorie, ...(titre ? { metier: titre } : {}), code: u.codes?.[0] || "", pv: "", annee: jour.slice(0, 4), pre: { type: typesDe(categorie)[0], presta: "", adresse: "", mail: "", tel: "", statut: "", txt: "", date: jour, heure: "", fin: "", pages: "", lieu: "site",
     gavType: "init", expType: "expMed", jur: u.juridiction || "", autorite: e.nom || "", service: service(p, e.mail), sign: e.nom || "", faitA: u.faitA || "", dateDoc: jour, ref: "" } };
 }
 export function saisieDepuis(d) {
   const r = lireReference(d.pre.ref) || {};
-  return { categorie: d.categorie, code: r.code || "", pv: r.pv || "", annee: r.annee || "", pre: { ...d.pre } };
+  return { categorie: d.categorie, ...(d.metier ? { metier: d.metier } : {}), code: r.code || "", pv: r.pv || "", annee: r.annee || "", pre: { ...d.pre } };
+}
+// Attestation d'une mission demandée par réquisition. d : dossier de réquisition ; x : l'un de ses documents, avec l'attestation
+// qu'il appelle (att) quand il y en a une, et la personne requise qui l'a signé (reception).
+const sansAccents = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// Un organisme de la liste est nommé par son titre ; une autre personne choisie à sa place, par son nom.
+const remplace = (p, x) => { const o = (p.requisitions?.orgs || []).find(y => y.id === x.org.id); return !!o && !!x.org.requerons && o.requerons !== x.org.requerons; };
+function prestataire(p, d, x, q) {
+  const connu = q ? q.presta : x.att ? x.att.pre.presta || "" : d.famille === "video" ? d.pre.nom : (d.famille === "environnement" && !remplace(p, x) ? x.org.titre : x.org.requerons) || x.org.court, nom = (x.reception?.nom || "").trim();
+  if (!nom || sansAccents(connu).includes(sansAccents(nom))) return connu.trim() || nom;
+  if (!connu.trim()) return nom;
+  if (/(docteur|psychologue)\s*$/i.test(connu)) return `${connu.trim()} ${nom.replace(/^(le\s+)?(docteur|dr\.?)\s+/i, "")}`;   // « CHU - Docteur … », à compléter
+  return /\b(docteur|dr)\b|interprète/i.test(connu) ? connu.trim() : `${connu.trim()} - ${nom}`;   // le formulaire veut la structure, puis la personne
+}
+export function saisieDeMission(p, d, x) {
+  const q = x.att ? null : prestataireRequis(p, x.org.requerons);   // choisi dans la liste : ses coordonnées et son métier suivent
+  const s = saisieNeuve(p, x.att?.categorie || q?.metier || "autre"), { enq = "", qualite = "", mail = "" } = d.pre, { from, ref, ...att } = x.att?.pre || {};
+  const signataire = enq ? `${enq}, ${qualite.startsWith("Agent") ? "APJ" : "OPJ"}` : "", courriel = /@/.test(x.org.envoi || "") ? splitMails(x.org.envoi)[0] : "";
+  Object.assign(s, { code: d.pre.code, pv: d.pre.pv, annee: d.pre.annee });
+  Object.assign(s.pre, Object.fromEntries(Object.entries(att).filter(([, v]) => v)), { presta: prestataire(p, d, x, q), ...(x.att ? {} : { mail: courriel || q?.mail || "" }), ...(q ? { adresse: q.adresse, tel: q.tel, statut: q.statut } : {}), ref: [s.code, s.pv, s.annee].join("/") });
+  if (signataire) Object.assign(s.pre, { autorite: signataire, sign: signataire, service: service(p, mail) });
+  return s;
 }
 
 // choix : revenir aux catégories sans perdre la saisie en cours.
 export async function ecranAttestation(zone, ctx, choix) {
   const p = await pack(), b = await reprendre(), enCours = b && b.pre && b.categorie;
   if (enCours && !choix) return formulaire(zone, ctx, p, b);
-  ajouter(zone, el("h1", { texte: "Attestation de mission" }), enCours ? bouton("reprendre", "Reprendre la saisie en cours", () => ctx.aller("attestation")) : null, el("p", { texte: "Pour qui ?" }), el("div", { classe: "tuiles carres" }, CATEGORIES_ATT.map(c => {
+  ajouter(zone, el("h1", { texte: "Attestation de mission" }), enCours ? bouton("reprendre", "Reprendre la saisie en cours", () => ctx.aller("attestation")) : null, el("p", { texte: "Pour qui ?" }), el("div", { classe: "tuiles carres" }, tousMetiers(p.metiers).map(c => {
     const t = el("button", { type: "button", classe: "tuile", "data-categorie": c.id }, el("b", { texte: c.titre }));
     t.addEventListener("click", async () => {
       if (enCours && !(await demander(zone, "Une saisie est en cours. La remplacer par une nouvelle ?", "Remplacer", { danger: true }))) return;
@@ -66,12 +91,14 @@ export async function ecranAttestation(zone, ctx, choix) {
 
 function formulaire(zone, ctx, p, s) {
   ctx.surRetour(() => ctx.aller("attestation", true));
+  const titreMetier = titreMetierDossier(s);
+  if (!titreMetier) throw new Error("metier-inconnu");   // saisie abîmée : l'écran d'erreur propose une sortie
   const codesPack = p.unite?.codes || [];
   const e = etat(), types = typesDe(s.categorie), variables = el("div"), interpretes = p.interpretes || [], prestataires = p.prestataires || [], enq = enqueteurs(p);
   const gardes = [
     proposer("personne", p, () => {
       const { presta = "", adresse = "", mail = "", tel = "", statut = "", type } = s.pre; if (!presta.trim()) return null;
-      if (s.categorie !== "interprete") return { liste: "prestataires", valeur: { lib: presta, adresse, mail, tel, statut, type } };
+      if (s.categorie !== "interprete") return { liste: "prestataires", valeur: { lib: presta, adresse, mail, tel, statut, type, metier: (s.metier && metierPourTitre(s.metier, p.metiers)?.id) || s.categorie } };
       const [, nom, langues = ""] = presta.trim().match(/^(.*?)(?:,\s*interprète(?:\s+en\s+langues?)?\s*(.*))?$/is);
       return { liste: "interpretes", valeur: { nom, langues: langues.replace("…", ""), adresse1: adresse, courriel: mail, telephone: tel } };
     }),
@@ -103,7 +130,7 @@ function formulaire(zone, ctx, p, s) {
   const groupe = (titre, l) => (l.length ? el("optgroup", { label: titre }, l.map(([value, texte]) => el("option", { value, texte }))) : null);
   const liste = el("select", { id: "a-personne", onchange: x => personne(x.target.value) }, [el("option", { value: "", texte: "Saisie libre" }),
     groupe("Interprètes", interpretes.map((i, n) => ["i" + n, [i.nom, i.langues].filter(Boolean).join(" – ")])), groupe("Prestataires", prestataires.map((x, n) => ["p" + n, x.lib]))]);
-  zone.append(el("h1", { texte: CATEGORIES_ATT.find(x => x.id === s.categorie).titre }),
+  zone.append(el("h1", { texte: titreMetier }),
     el("h2", { texte: "Procédure" }), ...(codes.length ? champ("a-code", "Code unité", { options: codes.map(k => [k, k]), onchange: x => { s.code = x.target.value; garderSaisie(); } }) : [r("code", "Code unité", { inputMode: "numeric" })]),
     el("div", { classe: "deux" }, [r("pv", "N° de PV", { inputMode: "numeric", maxLength: 5 }), r("annee", "Année", { inputMode: "numeric", maxLength: 4 })]), ...c("jur", "Juridiction"),
     el("h2", { texte: "Personne requise" }), el("label", { htmlFor: "a-personne", texte: "Choisir dans la liste" }), liste,
@@ -143,20 +170,20 @@ async function relecture(zone, ctx, p, s, pdf) {
     if (!signature) return;
     e.dire("Signature du document…");
     try {
-      const d = await produireAttestation({ ...nouveauDossier(s.pre), categorie: s.categorie }, p, signature);
+      const d = await produireAttestation({ ...nouveauDossier(s.pre), categorie: s.categorie, ...(s.metier ? { metier: s.metier } : {}) }, p, signature);
       await ranger(d); await oublier(); await ctx.aller("dossier", d.id);
     } catch (x) { console.error(x); e.dire("Le document n'a pas pu être signé. La saisie est gardée.", true); }
   });
-  const effacer = bouton("effacer-signature", "Effacer la signature", () => { signature = null; montrer(); }, "sec");
+  const effacer = bouton("effacer-signature", "Effacer", () => { signature = null; montrer(); }, "sec"), retouches = el("div", { classe: "deux retouches" }, [bouton("tourner-signature", "Tourner", () => { signature = tournerSignature(signature); montrer(); }, "sec"), effacer]);
   function montrer() {
     cadre.replaceChildren(signature ? el("img", { src: signature.url, alt: "Votre signature" }) : el("span", { texte: "Toucher ici pour signer en plein écran" }));
-    signer.disabled = !signature; effacer.hidden = !signature;
+    signer.disabled = !signature; retouches.hidden = !signature;
   }
   ajouter(zone, el("h1", { texte: "Relire, puis signer" }), vue,
     marianne(p, s.pre.ref) ? null : el("p", { classe: "alerte", texte: `Aucune Marianne dans le pack pour l'unité ${s.code} : le document partira sans cachet.` }),
-    el("h2", { texte: "Signature de l'enquêteur" }), el("p", { classe: "aide", texte: s.pre.sign || "" }), cadre, e,
-    el("div", { classe: "actions" }, [signer, effacer]),
+    el("h2", { texte: "Signature de l'enquêteur" }), el("p", { classe: "aide", texte: s.pre.sign || "" }), cadre, retouches, e,
+    el("div", { classe: "actions" }, signer),
     el("p", { classe: "aide", texte: "Une fois signé, le document ne se modifie plus. Une correction demande une nouvelle signature." }));
   montrer();
-  await afficherPdf(vue, pdf).catch(x => { console.error(x); vue.replaceChildren(el("p", { classe: "erreur", texte: "L'aperçu n'a pas pu être affiché : ne signez pas sans avoir relu." })); cadre.hidden = signer.hidden = effacer.hidden = true; });
+  await afficherPdf(vue, pdf).catch(x => { console.error(x); vue.replaceChildren(el("p", { classe: "erreur", texte: "L'aperçu n'a pas pu être affiché : ne signez pas sans avoir relu." })); cadre.hidden = signer.hidden = retouches.hidden = true; });
 }

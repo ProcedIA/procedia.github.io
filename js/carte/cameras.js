@@ -34,10 +34,10 @@ export function normaliserCamera(d, maintenant = new Date()) {
 export const MAX_ENVOI_CAMERAS = 200;
 export const envoiCameras = l => ({ v: 1, id: crypto.randomUUID(), nature: "cameras", cree: new Date().toISOString(), cameras: camerasValables(l).slice(0, MAX_ENVOI_CAMERAS) });
 export const camerasValables = l => (Array.isArray(l) ? l : []).flatMap(c => { try { return [normaliserCamera(c)]; } catch { return []; } });
-// Même fiche des deux côtés : la plus récente reste.
+// Même fiche des deux côtés : la plus récente reste, avec la photo de l'autre si elle n'en a pas.
 export function fondreCameras(ici, venues) {
   const r = new Map(ici.map(c => [c.id, c]));
-  for (const c of venues) if (!r.has(c.id) || c.modifie > r.get(c.id).modifie) r.set(c.id, c);
+  for (const c of venues) { const a = r.get(c.id); if (!a || c.modifie > a.modifie) r.set(c.id, a?.photo && !c.photo ? { ...c, photo: a.photo } : c); }
   return [...r.values()];
 }
 export const titreCamera = c => c.nom || c.adresse || c.respNom || "Caméra sans nom";

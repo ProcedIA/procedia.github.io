@@ -7,6 +7,7 @@ export const FAMILLES = [
   { id: "environnement", titre: "Environnement", texte: "EDF, CAF, banques, mairie… et PV d'environnement" },
   { id: "telephonie", titre: "Téléphonie", texte: "Prestations opérateurs (MA02, MT20, interceptions…)" },
   { id: "chu", titre: "CHU, médecins et pompes funèbres", texte: "Décès, blessé, viol" },
+  { id: "gav", titre: "Garde à vue", texte: "Examen médical, code de déverrouillage d'un téléphone" },
   { id: "scelles", titre: "Scellés, laboratoires et IRCGN", texte: "Devis, mise à disposition, génétique, toxicologie, balistique, Chronopost" },
   { id: "traduction", titre: "Interprétariat", texte: "Réquisition à interprète et prestation de serment" },
   { id: "parametrage", titre: "Paramétrage", texte: "Unité, organismes, opérateurs, personnes, textes" },
@@ -55,6 +56,13 @@ export function tuilesFamille(famille, reglages = {}) {
       { titre: `Dossier ${d.titre.toLowerCase()}`, texte: "Toutes les réquisitions du dossier", vue: "chu", onglet: d.onglet, tout: true, groupe: true },
       ...d.reqs.map(([id, titre]) => ({ titre, vue: "chu", onglet: d.onglet, ids: [id] })),
     ] }));
+  }
+  if (famille === "gav") {
+    return [{ titre: "Garde à vue", tuiles: [
+      { titre: "Les deux documents", texte: "Examen médical et code du téléphone, pour la même personne", vue: "gav", docs: ["examen", "code"], groupe: true },
+      { titre: "Examen médical", texte: "Placement ou prolongation de la mesure", vue: "gav", docs: ["examen"] },
+      { titre: "Code de déverrouillage d'un téléphone", texte: "Code ou schéma, et code PIN", vue: "gav", docs: ["code"] },
+    ] }];
   }
   if (famille === "scelles") {
     return [{ titre: "Envoi de scellés", tuiles: [

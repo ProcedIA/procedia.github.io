@@ -1,12 +1,13 @@
 // Choisir un fichier, le partager (feuille de partage du téléphone) ou l'enregistrer.
 import { pendantAction } from "./verrou.js";
 
-export function choisirFichier(accept, { capture } = {}) {
+// plusieurs : la réponse est une liste (vide si rien n'est choisi), sinon un fichier ou null.
+export function choisirFichier(accept, { capture, plusieurs = false } = {}) {
   return pendantAction(() => new Promise(resoudre => {
     const c = document.createElement("input");
     c.type = "file"; c.accept = accept; c.hidden = true;
-    if (capture) c.setAttribute("capture", capture);
-    const fin = f => { c.remove(); resoudre(f); };
+    if (capture) c.setAttribute("capture", capture); else c.multiple = plusieurs;
+    const fin = f => { c.remove(); resoudre(plusieurs ? [...(c.files || [])] : f); };
     c.addEventListener("change", () => fin(c.files[0] || null));
     c.addEventListener("cancel", () => fin(null));
     document.body.append(c); c.click();
@@ -20,16 +21,18 @@ export function enregistrer(fichier) {
 }
 
 // À appeler aussitôt après l'appui sur un bouton, fichier déjà prêt : les téléphones refusent un partage trop tardif.
+// fichier : un fichier, ou une liste à partager d'un coup.
 export async function partager(fichier, { nav = navigator, telecharger = enregistrer } = {}) {
   // Chrome sur Android ne partage pas les .json : le même fichier part alors en .txt, que le poste accepte aussi.
-  const formes = [fichier, ...(/\.json$/.test(fichier.name) ? [new File([fichier], fichier.name + ".txt", { type: "text/plain" })] : [])];
-  const choix = typeof nav.share === "function" && typeof nav.canShare === "function" && formes.find(f => nav.canShare({ files: [f] }));
+  const l = [].concat(fichier), enTexte = f => (/\.json$/.test(f.name) ? new File([f], f.name + ".txt", { type: "text/plain" }) : f);
+  const formes = [l, ...(l.some(f => /\.json$/.test(f.name)) ? [l.map(enTexte)] : [])];
+  const choix = typeof nav.share === "function" && typeof nav.canShare === "function" && formes.find(f => nav.canShare({ files: f }));
   if (choix) {
-    try { await pendantAction(() => nav.share({ files: [choix] })); return "partage"; }
+    try { await pendantAction(() => nav.share({ files: choix })); return "partage"; }
     catch (e) { if (e && e.name === "AbortError") return "annule"; }
   }
   if (!telecharger) return "refuse";   // document qui ne doit pas rester en clair sur le téléphone
-  telecharger(fichier);
+  l.forEach(f => telecharger(f));
   return "enregistre";
 }
 

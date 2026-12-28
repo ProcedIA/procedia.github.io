@@ -1,32 +1,15 @@
 // Outils › Garde à vue : une fiche par personne gardée à vue (coffre, clé « gav-fiches »), avec ses onglets Registre, Fiche de surveillance et Message.
-import { lire, ecrire, effacer } from "../stockage.js";
-import { texteMessage, controlerMessage, estVide } from "./message.js";
+import { texteMessage } from "./message.js";
 import { monterMessage } from "./formulaire.js";
-import { nouvelleFiche, controlerFiche, nomComplet, accorder, deroulement, procedureDe, nomFichier, nomFichierSurveillance } from "./registre.js";
+import { nomComplet, accorder, deroulement, procedureDe, nomFichier, nomFichierSurveillance } from "./registre.js";
 import { monterSurveillance } from "./surveillance-ecran.js";
 import * as surveillance from "./surveillance-odt.js";
 import { monterRegistre } from "./registre-ecran.js";
 import { chargerGabarit, registreOdt } from "./registre-odt.js";
+import { fichesGav, sauver, sauverBientot, ajouterFiche, supprimerFiche, surChangement } from "./donnees.js";
+export { chargerGav, fichesGav } from "./donnees.js";
 
-let fiches = [], ouverte = "", onglet = "registre", minuteur = null, ecran = null;
-const sauver = () => { clearTimeout(minuteur); minuteur = null; return ecrire("gav-fiches", { liste: fiches }); };
-const sauverBientot = () => { clearTimeout(minuteur); minuteur = setTimeout(() => sauver().catch(e => console.error(e)), 400); };
-export async function chargerGav() {
-  const v = await lire("gav-fiches").catch(() => null);
-  fiches = Array.isArray(v?.liste) ? v.liste.slice(0, 200).map(controlerFiche) : [];
-  // Avant la 2.19.0, un seul message était gardé : il devient la première fiche.
-  const ancien = await lire("gav-message").catch(() => null);
-  if (ancien) { const m = controlerMessage(ancien.saisie); if (!estVide(m)) { const f = nouvelleFiche(); f.message = m; fiches.unshift(accorder(f)); await sauver(); } await effacer("gav-message").catch(() => {}); }
-  if (!fiches.some(f => f.id === ouverte)) ouverte = "";
-  ecran?.afficher();
-}
-export const fichesGav = () => fiches;
-// Gardes à vue reçues du téléphone : la fiche reçue remplace celle de même numéro, les autres s'ajoutent en tête.
-export async function rangerGav(liste) {
-  const recues = liste.map(controlerFiche).map(accorder), ids = new Set(recues.map(f => f.id));
-  fiches = [...recues, ...fiches.filter(f => !ids.has(f.id))].slice(0, 200); await sauver(); ecran?.afficher();
-  return recues.length;
-}
+let ouverte = "", onglet = "registre";
 
 const el = (tag, props = {}, enfants = []) => {
   const e = document.createElement(tag);
@@ -48,12 +31,12 @@ export function brancherGav(zone, { copier = t => navigator.clipboard.writeText(
     return `${quoi === "registre" ? "Registre enregistré" : "Fiche de surveillance enregistrée"} ${ecrit ? "dans le dossier de la procédure" : "dans vos téléchargements"} : ${doc.nom}. Il se relit et se modifie dans LibreOffice.`;
   }
   function liste() {
-    const nouvelle = b("nouvelle", "+ Nouvelle garde à vue", async () => { const f = nouvelleFiche(fiches[0]); fiches.unshift(f); ouverte = f.id; onglet = "registre"; await sauver(); afficher(); window.scrollTo(0, 0); }, "btn");
+    const fiches = fichesGav(), nouvelle = b("nouvelle", "+ Nouvelle garde à vue", async () => { const f = await ajouterFiche(); ouverte = f.id; onglet = "registre"; afficher(); window.scrollTo(0, 0); }, "btn");
     zone.replaceChildren(el("div", { classe: "gav" }, [el("div", { classe: "actions" }, nouvelle),
       fiches.length ? el("ul", { classe: "gav-liste" }, fiches.map(f => {
         const d = deroulement(f), debut = jourFr(f.debutJour) + (f.debutHeure ? " à " + f.debutHeure : "");
         return el("li", { "data-fiche": f.id }, [el("div", {}, [el("b", { texte: nomComplet(f) || f.message.personne || "Personne à préciser" }), el("span", { classe: "aide", texte: [debut && "début le " + debut, f.finJour ? "terminée" : "en cours", `${f.periodes.length} ligne${f.periodes.length > 1 ? "s" : ""}`, d.alertes.length && `${d.alertes.length} point${d.alertes.length > 1 ? "s" : ""} à vérifier`].filter(Boolean).join(" · ") })]),
-          el("div", { classe: "gav-boutons" }, [b("ouvrir", "Ouvrir", () => { ouverte = f.id; afficher(); window.scrollTo(0, 0); }, "btn"), b("effacer", "Supprimer", async () => { if (!confirmer(`Supprimer la garde à vue de ${nomComplet(f) || "cette personne"} ? Le message et le registre seront effacés.`)) return; fiches = fiches.filter(x => x !== f); await sauver(); afficher(); })])]);
+          el("div", { classe: "gav-boutons" }, [b("ouvrir", "Ouvrir", () => { ouverte = f.id; afficher(); window.scrollTo(0, 0); }, "btn"), b("effacer", "Supprimer", async () => { if (!confirmer(`Supprimer la garde à vue de ${nomComplet(f) || "cette personne"} ? Le message et le registre seront effacés.`)) return; await supprimerFiche(f); afficher(); })])]);
       })) : el("p", { classe: "aide", texte: "Aucune garde à vue en cours. Chaque personne a sa fiche : message de placement et registre." }), pied(fiches)]));
   }
   function fiche(f) {
@@ -70,7 +53,8 @@ export function brancherGav(zone, { copier = t => navigator.clipboard.writeText(
     else monterRegistre(corps, { fiche: f, change: garder, enregistrer: async x => { await sauver(); return produire(x); } });
     zone.replaceChildren(tete, barre, corps);
   }
-  function afficher() { const f = fiches.find(x => x.id === ouverte); if (f) fiche(f); else liste(); }
-  ecran = { afficher }; afficher();
-  return { fermer: () => { ecran = null; } };
+  function afficher() { const f = fichesGav().find(x => x.id === ouverte); if (f) fiche(f); else { ouverte = ""; liste(); } }
+  // Une synchronisation ou un import change les fiches : l'écran suit.
+  const fermer = surChangement(afficher); afficher();
+  return { fermer, afficher };
 }

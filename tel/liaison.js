@@ -15,12 +15,30 @@ const garderAutres = l => ecrire("autres-liens", l);
 export const nomDe = l => l?.nom || "Mon poste";
 // Pack en place, complété par les ajouts faits sur ce téléphone.
 export const pack = async () => { const p = await lire("pack"); return p ? appliquer(p) : p; };
+// Ce qu'un ordinateur sait recevoir (« accepte ») : son QR code le dit, puis chacun de ses packs et de ses fichiers de
+// synchronisation, principal ou non. vu : date du dernier qui l'a dit ; absent, on n'en sait que ce que disait le QR code.
 // Un ordinateur trop ancien ignorerait les ajouts ou les notes sans le dire : ils ne partent que s'il annonce les attendre,
-// dans le pack qu'il a envoyé, sinon dans son QR code. quoi : « ajouts » ou « notes » ; l : le principal sans précision.
+// quoi : « ajouts » ou « notes » ; l : le principal sans précision.
 export async function accepte(quoi, l = null) {
-  const o = l || (await lien()), p = await lire("pack"), principal = (await lien())?.id === o?.id;
-  const dit = (principal && p && (!p.de || p.de === o.id) && p.accepte) || o?.accepte;
+  const { dit } = await capacites(l || (await lien()));
   return Array.isArray(dit) && dit.includes(quoi);
+}
+async function capacites(l) {
+  if (l?.vu) return { dit: l.accepte, vu: l.vu };
+  // Relié avant que ce soit noté avec l'ordinateur : le pack en place, s'il vient de lui.
+  const p = await lire("pack");
+  return p && (await lien())?.id === l?.id && (!p.de || p.de === l.id) ? { dit: p.accepte, vu: p.creeLe } : { dit: l?.accepte, vu: null };
+}
+export async function noterCapacites(id, dit, quand) {
+  if (!Array.isArray(dit)) return;
+  const [p, ...autres] = await liens(), noter = l => (l.id === id && (!l.vu || l.vu <= quand) ? { ...l, accepte: dit, vu: quand } : l);
+  if (p?.id === id) await ecrire("lien", noter(p)); else if (autres.some(l => l.id === id)) await garderAutres(autres.map(noter));
+}
+// Pourquoi rien ne part vers cet ordinateur, et quoi faire. quoi : « les notes » ; l : le principal sans précision.
+export async function pourquoiPas(quoi, l = null) {
+  const o = l || (await lien()), { vu } = await capacites(o), plusieurs = (await liens()).length > 1, nom = plusieurs ? `« ${nomDe(o)} »` : "votre poste", la = plusieurs ? "sur " + nom : "sur le poste";
+  return `${nom[0].toUpperCase() + nom.slice(1)} ne sait pas encore recevoir ${quoi}, d'après ` + (vu ? `ce qu'il a dit à ce téléphone le ${new Date(vu).toLocaleDateString("fr-FR")}.` : "son QR code : ce téléphone n'a pas importé de pack de cet ordinateur depuis.")
+    + ` Votre clé GitHub n'est pas en cause. À faire : ${la}, mettez Procédia à jour, puis Réglages › Téléphone › Envoyer le pack au téléphone. Importez ensuite ce pack ici.${plusieurs ? " Le pack d'un autre ordinateur ne suffit pas." : ""}`;
 }
 
 // Ordinateur vers qui partent les dossiers et les notes : le dernier choisi, sinon le principal.
@@ -67,7 +85,7 @@ export async function retirerLien(id) { const [, ...autres] = await liens(); awa
 export async function rendrePrincipal(id) {
   const tous = await liens(), neuf = tous.find(l => l.id === id);
   if (!neuf || neuf === tous[0]) return;
-  const p = await lire("pack"), vient = p && (!p.de || p.de === tous[0].id), ancien = { ...tous[0], nom: nomDe(tous[0]), ...(vient && p.accepte ? { accepte: p.accepte } : {}) };
+  const p = await lire("pack"), vient = p && (!p.de || p.de === tous[0].id), ancien = { ...tous[0], nom: nomDe(tous[0]), ...(vient && p.accepte && !tous[0].vu ? { accepte: p.accepte, vu: p.creeLe } : {}) };
   if (vient && !p.de) await ecrire("pack", { ...p, de: tous[0].id });
   // L'ancien d'abord : interrompu entre les deux, aucun ordinateur n'est perdu.
   await garderAutres([ancien, ...tous.slice(1)]);
@@ -95,6 +113,7 @@ export async function importerPack(texte, { ancien = false } = {}) {
   if (p.plusAncien && !ancien) throw new Error("plus-ancien");
   if ((await lien())?.id !== p.de) await rendrePrincipal(p.de);   // pack d'un autre ordinateur relié : ses réglages remplacent les précédents
   await ecrire("pack", { ...p.objet, creeLe: p.creeLe, de: p.de });
+  await noterCapacites(p.de, p.objet.accepte, p.creeLe);
   const l = await lien(), nom = nomOrdinateur(p.objet.ordinateur);
   if (nom && (!l.nom || l.nom === nomDe(null))) await renommer(l.id, nom);   // relié avant que le QR code ne porte un nom
   await purger(p.objet);

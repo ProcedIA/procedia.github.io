@@ -18,8 +18,9 @@ const el = (tag, props = {}, enfants = []) => {
 const ERREURS = { colonnes: "Ce fichier n'a pas les colonnes de la liste NATINF (numéro, nature, qualification, définie par, réprimée par).", "trop-court": "Ce fichier contient trop peu d'infractions pour être la liste NATINF.", codage: "Ce fichier n'a pas pu être lu.", taille: "Ce fichier est trop gros.", ecriture: "La liste n'a pas pu être enregistrée sur ce poste." };
 
 // importable : faux sur le téléphone, qui n'a que la liste livrée avec l'application.
+// question : zone « Décrivez les faits » (poste seulement ; créée par l'appelant, ce fichier servant aussi au téléphone).
 // replier : textes de définition et de répression dans des menus fermés à développer (téléphone).
-export function brancherInfractions(zone, { f = (...a) => fetch(...a), copier = t => navigator.clipboard.writeText(t), importable = true, ici = "ce poste", replier = false } = {}) {
+export function brancherInfractions(zone, { f = (...a) => fetch(...a), copier = t => navigator.clipboard.writeText(t), importable = true, ici = "ce poste", replier = false, question = null } = {}) {
   let version = null, source = "", choisie = null, demande = 0;
   const ouverts = new Set();   // menus développés : ils le restent quand les textes arrivent
   const champ = el("input", { classe: "input", type: "search", id: "infractions-q", placeholder: "Numéro NATINF, mot-clé ou article (ex. 7990, transport stupéfiants, 222-37)", autocomplete: "off", spellcheck: false, "aria-label": "Rechercher une infraction" });
@@ -105,7 +106,7 @@ export function brancherInfractions(zone, { f = (...a) => fetch(...a), copier = 
     } catch { dire("L'import n'a pas abouti : l'outil local ne répond pas.", true); } finally { importer.disabled = false; }
   });
   let attente = null; champ.addEventListener("input", () => { clearTimeout(attente); attente = setTimeout(chercher, 200); });
-  zone.replaceChildren(el("div", { classe: "inf" }, [entete, champ, etat, el("div", { classe: "inf-corps" }, [liste, fiche]), importable ? el("div", { classe: "actions" }, [importer, fichier]) : null]));
+  zone.replaceChildren(el("div", { classe: "inf" }, [entete, question?.({ f, ouvrir: n => { ouvrir({ numero: n }); fiche.scrollIntoView?.({ block: "start" }); }, chercher: q => { champ.value = q; chercher(); champ.scrollIntoView?.({ block: "start" }); } }), champ, etat, el("div", { classe: "inf-corps" }, [liste, fiche]), importable ? el("div", { classe: "actions" }, [importer, fichier]) : null]));
   demander({ q: "" }).catch(() => { entete.textContent = importable ? "L'outil local ne répond pas." : "La liste NATINF n'a pas pu être lue."; });
   ecran = { reafficher: () => { if (choisie) ouvrir(choisie); } };
   return { chercher: async q => { champ.value = q; await chercher(); }, ouvrir: async n => ouvrir({ numero: +n }), fermer: () => { ecran = null; } };

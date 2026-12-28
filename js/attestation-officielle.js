@@ -1,7 +1,7 @@
 // Attestation de fin de mission : remplissage du formulaire officiel (PDF), sans page ni réglages.
 // Partagé par l'éditeur des réquisitions et par l'application du téléphone.
 // Le formulaire et sa description (attestation-officielle.meta.json) sont fournis par l'appelant.
-import { octetsDe, dansCadre } from './requisitions/mariannes.js';
+import { octetsDe, placeMarianne } from './requisitions/mariannes.js';
 import { traitsEnPdf } from './requisitions/signature.js';
 import { ajusterTexte, premiereLigne, interligne } from './champs-pdf.js';
 
@@ -69,8 +69,15 @@ function textAppearance(f, value){
 // (Aperçu sur Mac) collent le texte en haut de la case et le rognent.
 const tailleFixe = (head, fs, uneLigne) => (uneLigne ? head.replace(/\/Ff\s+4096\s*/, '') : head).replace(/\/DA\s*\((?:[^()\\]|\\.)*\)\s*/, '') + `/DA (/Helv ${fs.toFixed(1)} Tf 0 g)\n`;
 const AT_SIGNATURE = 'Bloc de signature50_es_:signer:signatureblock';
+const nombresDe = (dict, cle) => dict.match(new RegExp(`/${cle}\\s*\\[([^\\]]*)\\]`))[1].trim().split(/\s+/).map(Number);
+// Page qui porte un champ, lue dans le formulaire lui-même : la description déjà reçue par un téléphone ne la donne pas.
+function pageDuChamp(base, champ){
+  const [, num, gen] = champ.dict.match(/\/P\s+(\d+)\s+(\d+)\s+R/), latin = new TextDecoder('latin1').decode(base);
+  const debut = latin.search(new RegExp(`[\\r\\n]${num} ${gen} obj\\b`)), corps = latin.indexOf('<<', debut);
+  return {num: +num, gen: +gen, dict: latin.slice(corps, latin.indexOf('endobj', corps)).trim()};
+}
 // remplit le PDF par une mise à jour incrémentale (le formulaire d'origine reste intact et modifiable)
-// `meta` : description des champs du formulaire ; `ajouts` : { marianne, signature }.
+// `meta` : description des champs du formulaire ; `ajouts` : { marianne (partie visible, voir cadrerMarianne), signature }.
 export function remplirAttestation(base, meta, values, ajouts = {}){
   const M = meta;
   let next = M.size, out = '', off = base.length;
@@ -93,23 +100,27 @@ export function remplirAttestation(base, meta, values, ajouts = {}){
     add(apNum, 0, `<< /Type /XObject /Subtype /Form /BBox [0 0 ${f.w} ${f.h}] /Resources << /Font << /Helv ${M.helv} 0 R >> >> /Length ${ap.length} >>\nstream\n${ap}endstream`);
     add(f.obj, f.gen, `${tailleFixe(head, a.fs, a.lignes === 1)}/V ${pdfUtf16(v)}\n/AP << /N ${apNum} 0 R >>\n>>`);
   }
-  // Bloc de signature (en bas à droite) : Marianne de l'unité à droite, signature tracée à sa gauche.
+  // Marianne de l'unité : dessinée dans la page, car à sa vraie taille elle dépasse la case de signature.
+  // Signature tracée : dans la case, à gauche, par-dessus la Marianne (alors poussée au bord droit de la case).
   const bloc = M.fields[AT_SIGNATURE];
-  if (bloc && (ajouts.marianne || ajouts.signature)){
-    const W = bloc.w, H = bloc.h, pad = 3;
-    let ressources = '', ops = '', pris = 0;
-    if (ajouts.marianne){
-      const m = ajouts.marianne, t = dansCadre(m.w, m.h, Math.min(W * 0.42, H - 2 * pad), H - 2 * pad), imNum = next++;
-      let bin = ''; const jpg = octetsDe(m.jpg);
-      for (let k = 0; k < jpg.length; k += 8192) bin += String.fromCharCode.apply(null, jpg.subarray(k, k + 8192));
-      add(imNum, 0, `<< /Type /XObject /Subtype /Image /Width ${m.w} /Height ${m.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bin.length} >>\nstream\n${bin}\nendstream`);
-      ressources = `/XObject << /Im0 ${imNum} 0 R >> /ExtGState << /GS0 << /Type /ExtGState /BM /Multiply >> >>`;   // le blanc de l'image ne masque pas le texte du formulaire
-      ops += `q /GS0 gs ${t.w.toFixed(2)} 0 0 ${t.h.toFixed(2)} ${(W - pad - t.w).toFixed(2)} ${((H - t.h) / 2).toFixed(2)} cm /Im0 Do Q\n`;
-      pris = t.w + pad;
-    }
-    if (ajouts.signature) ops += traitsEnPdf(ajouts.signature, {x: pad, y: pad, w: W - 2 * pad - pris, h: H - 2 * pad});
-    const apNum = next++, head = bloc.dict.slice(0, bloc.dict.lastIndexOf('>>'));
-    add(apNum, 0, `<< /Type /XObject /Subtype /Form /BBox [0 0 ${W} ${H}] /Resources << ${ressources} >> /Length ${ops.length} >>\nstream\n${ops}endstream`);
+  if (bloc && ajouts.marianne){
+    const {num, gen, dict} = pageDuChamp(base, bloc), [px0, py0, px1, py1] = nombresDe(dict, 'MediaBox'), [x0, y0, x1, y1] = nombresDe(bloc.dict, 'Rect');
+    const m = ajouts.marianne, t = placeMarianne(m, {x: x0 - px0, y: y0 - py0, w: x1 - x0, h: y1 - y0}, {w: px1 - px0, h: py1 - py0}, !!ajouts.signature);
+    let bin = ''; const jpg = octetsDe(m.jpg);
+    for (let k = 0; k < jpg.length; k += 8192) bin += String.fromCharCode.apply(null, jpg.subarray(k, k + 8192));
+    const imNum = next++, avant = next++, apres = next++;
+    add(imNum, 0, `<< /Type /XObject /Subtype /Image /Width ${m.w} /Height ${m.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bin.length} >>\nstream\n${bin}\nendstream`);
+    const ops = `\nQ q /GSMarianne gs ${t.w.toFixed(2)} 0 0 ${t.h.toFixed(2)} ${(px0 + t.x).toFixed(2)} ${(py0 + t.y).toFixed(2)} cm /ImMarianne Do Q\n`;
+    add(avant, 0, '<< /Length 2 >>\nstream\nq\n\nendstream');   // le dessin d'origine, encadré, ne dérègle pas la position du cachet
+    add(apres, 0, `<< /Length ${ops.length} >>\nstream\n${ops}\nendstream`);
+    add(num, gen, dict.replace(/\/Contents\s+(\d+\s+\d+\s+R)/, `/Contents [ ${avant} 0 R $1 ${apres} 0 R ]`)
+      .replace(/\/XObject\s*<</, `/XObject << /ImMarianne ${imNum} 0 R`)
+      .replace(/\/ExtGState\s*<</, '/ExtGState << /GSMarianne << /Type /ExtGState /BM /Multiply >>'));   // le blanc de l'image ne masque pas le texte du formulaire
+  }
+  if (bloc && ajouts.signature){
+    const W = bloc.w, H = bloc.h, pad = 3, apNum = next++, head = bloc.dict.slice(0, bloc.dict.lastIndexOf('>>'));
+    const ops = traitsEnPdf(ajouts.signature, {x: pad, y: pad, w: W * (ajouts.marianne ? 0.6 : 1) - 2 * pad, h: H - 2 * pad});
+    add(apNum, 0, `<< /Type /XObject /Subtype /Form /BBox [0 0 ${W} ${H}] /Resources << >> /Length ${ops.length} >>\nstream\n${ops}endstream`);
     add(bloc.obj, bloc.gen, `${head}/Ff 1\n/AP << /N ${apNum} 0 R >>\n>>`);
   }
   entries.sort((a, b) => a[0] - b[0]);

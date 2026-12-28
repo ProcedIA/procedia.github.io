@@ -2,16 +2,20 @@
 import { lire, ecrire } from "../stockage.js";
 import { chiffrer, dechiffrer, envelopperTransfert, ouvrirTransfert } from "../coffre.js";
 import { camerasValables, normaliserCamera, fondreCameras, sansAccent } from "./cameras.js";
+import { creerMagasin } from "../synchro/magasin.js";
+import { fusion, corriger, sansSuivi } from "./fusion.js";
 import { desserrer } from "../geo.js";
 
 export const ADRESSE = "https://download.openstreetmap.fr/extracts/";
 const FORMAT = "procedia-carte";
-let plan = null, cameras = [];
+let plan = null;
+export const magasin = creerMagasin({ cle: "cameras", fusion });
 const abonnes = new Set();
 const prevenir = quoi => { for (const f of abonnes) f(quoi); };
 export const surChangement = f => { abonnes.add(f); return () => abonnes.delete(f); };
 export const planActuel = () => plan;
-export const camerasActuelles = () => cameras;
+export const camerasActuelles = () => magasin.fiches();
+magasin.surChangement(() => prevenir("cameras"));
 
 // ---------- Contrôle d'un plan lu dans un fichier ----------
 const entiers = a => Array.isArray(a) && a.length >= 4 && a.length % 2 === 0 && a.every(Number.isInteger);
@@ -28,18 +32,20 @@ export function controlerPlan(p) {
 // ---------- Coffre ----------
 export async function chargerCarte() {
   plan = await lire("carte-plan").then(p => (p ? controlerPlan(p) : null)).catch(() => null);
-  cameras = camerasValables((await lire("cameras").catch(() => null))?.liste);
-  prevenir("plan"); prevenir("cameras");
+  await magasin.charger();
+  prevenir("plan");
 }
 export async function definirPlan(p) { const propre = p ? controlerPlan(p) : null; await ecrire("carte-plan", propre); plan = propre; prevenir("plan"); }
-const garder = async l => { await ecrire("cameras", { liste: l }); cameras = l; prevenir("cameras"); };
-export async function enregistrerCamera(d) { const c = normaliserCamera({ ...d, modifie: new Date().toISOString() }); await garder([...cameras.filter(x => x.id !== c.id), c]); return c; }
-export const retirerCameras = ids => garder(cameras.filter(c => !ids.includes(c.id)));
-export const donneesCameras = () => JSON.parse(JSON.stringify({ liste: cameras }));
+// base : la fiche telle qu'elle était à l'ouverture de la saisie. Seul ce qui a changé depuis est enregistré : ce qu'une
+// synchronisation a apporté entre-temps reste.
+export async function enregistrerCamera(d, base = null) { const c = corriger(camerasActuelles().find(x => x.id === d.id), d, base); await magasin.remplacer([...camerasActuelles().filter(x => x.id !== c.id), c]); return c; }
+export const retirerCameras = ids => magasin.supprimer(ids);
+export const donneesCameras = () => JSON.parse(JSON.stringify({ liste: camerasActuelles().map(sansSuivi) }));
 export async function reprendreCameras(d, mode = "ajouter") {
-  const avant = mode === "remplacer" ? 0 : cameras.length;
-  await garder(fondreCameras(mode === "remplacer" ? [] : cameras, camerasValables(d?.liste)));
-  return { ajoutees: cameras.length - avant };
+  const ici = camerasActuelles(), avant = mode === "remplacer" ? 0 : ici.length, connues = new Map(ici.map(c => [c.id, c.suivi]));
+  // Les marques de ce poste restent : ce que le fichier change part à la prochaine synchronisation.
+  await magasin.remplacer(fondreCameras(mode === "remplacer" ? [] : ici, camerasValables(d?.liste)).map(c => (c.suivi || !connues.get(c.id) ? c : { ...c, suivi: structuredClone(connues.get(c.id)) })));
+  return { ajoutees: camerasActuelles().length - avant };
 }
 
 // ---------- Fichier .json : plan lisible (données publiques), caméras chiffrées par mot de passe ----------

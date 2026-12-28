@@ -2,7 +2,7 @@
 import { el, bouton, champ, aujourdhui } from "./ui.js";
 import { garder } from "./brouillon.js";
 import { proposer } from "./carnet-ui.js";
-import { CADRES } from "/js/requisitions/cadres.js";
+import { CADRES, MAGISTRATS_SANS_NOM, RAPPEL_MAGISTRAT, avecLigneMagistrat, ligneMagistrat } from "/js/requisitions/cadres.js";
 import { splitMails } from "/js/requisitions/odt.js";
 import { destinataireAutorise } from "/js/terrain/dossier.js";
 
@@ -26,7 +26,20 @@ export const entete = p => ({ ...Object.fromEntries(["compagnie", "redacteur", "
 export function procedureNeuve(p) {
   const e = (p.profil?.nom && enqueteurs(p)[0]) || {}, jour = aujourdhui();
   return { cadre: "P", pv: "", annee: jour.slice(0, 4), date: jour, heure: heure(), dossier: "", unite: "", code: p.unite?.codes?.[0] || "", crRef: "", crDate: "", crContre: "X", crPour: "",
-    enq: e.nom || "", qualite: e.qualite || QUALITES[0], mail: e.mail || "", mag: "", ...entete(p), nom: "", prenom: "", naissance: "", adresse: "", periode: "", naissInc: false, adrInc: false };
+    enq: e.nom || "", qualite: e.qualite || QUALITES[0], mail: e.mail || "", mag: MAGISTRATS_SANS_NOM[0], magOn: true, ...entete(p), nom: "", prenom: "", naissance: "", adresse: "", periode: "", naissInc: false, adrInc: false };
+}
+// Case « Magistrat » et nom d'office pour le cadre choisi. Une saisie d'avant la case garde le magistrat qu'elle avait.
+function reglerMagistrat(pre) {
+  const k = CADRES[pre.cadre];
+  if (!avecLigneMagistrat(k)) { delete pre.magOn; if (k.noMag) pre.mag = ""; return; }
+  if (typeof pre.magOn === "boolean") return;
+  pre.magOn = !!pre.mag || !!k.magDOffice; pre.mag ||= MAGISTRATS_SANS_NOM[0];
+}
+function changerCadre(pre, cadre) {
+  const avant = CADRES[pre.cadre], k = CADRES[cadre]; pre.cadre = cadre;
+  if (!!avant.cr !== !!k.cr || k.noMag) pre.mag = "";
+  if (avecLigneMagistrat(k) && (!avecLigneMagistrat(avant) || !!avant.magDOffice !== !!k.magDOffice)) { pre.magOn = !!k.magDOffice; pre.mag ||= MAGISTRATS_SANS_NOM[0]; }
+  reglerMagistrat(pre);
 }
 // Une ou plusieurs adresses, ou une mention sans adresse (« Remise en main propre »).
 // Sans « @ », une adresse mal tapée (« caf.exemple.fr ») ne doit pas passer pour une mention.
@@ -47,8 +60,9 @@ export function completerManques(pre, m) {
 // Outils d'un formulaire de réquisition : champs de s.pre, saisie gardée à mesure, blocs communs.
 // gardes : propositions d'enregistrement à rafraîchir. demarrer() se lance une fois l'écran posé.
 export function atelier(zone, p, s) {
+  reglerMagistrat(s.pre);
   const pre = s.pre, R = p.requisitions, enq = enqueteurs(p), codes = [...new Set([...(p.unite?.codes || []), pre.code].filter(Boolean))], unites = [...new Set([...(p.unite?.unites || []), pre.unite].filter(Boolean))];
-  const gardeMag = proposer("magistrat", p, () => (pre.mag.trim() ? { liste: CADRES[pre.cadre].cr ? "juges" : "magistrats", valeur: pre.mag } : null));
+  const gardeMag = proposer("magistrat", p, () => { const cr = CADRES[pre.cadre].cr; return pre.mag.trim() && (cr || (ligneMagistrat({ ...pre, cadre: CADRES[pre.cadre] }) && !MAGISTRATS_SANS_NOM.includes(pre.mag))) ? { liste: cr ? "juges" : "magistrats", valeur: pre.mag } : null; });
   const gardeEnq = proposer("enqueteur", p, () => (!pre.enq.trim() || enq.some(x => x.nom === pre.enq.trim()) ? null : { liste: "enqueteurs", valeur: { nom: `${pre.enq.trim()}, ${pre.qualite === QUALITES[1] ? "APJ" : "OPJ"}`, mail: pre.mail } }));
   const a = { gardes: [gardeMag, gardeEnq], fixes: [gardeMag, gardeEnq] };
   const sauver = a.sauver = () => { garder(structuredClone(s), "requisition"); a.gardes.forEach(g => g.rafraichir()); };
@@ -61,14 +75,19 @@ export function atelier(zone, p, s) {
   const autreJour = el("div", { classe: "alerte", hidden: pre.date === aujourdhui() }, [el("p", { texte: "La date de cette saisie n'est pas celle d'aujourd'hui." }), bouton("maintenant", "Mettre la date et l'heure actuelles", () => { poser({ date: aujourdhui(), heure: heure() }); autreJour.hidden = true; sauver(); }, "sec")]);
   const justice = el("div");
   function selonCadre() {
-    const k = CADRES[pre.cadre], noms = [...new Set((k.cr ? R.juges : R.magistrats) || [])].filter(Boolean);
+    const k = CADRES[pre.cadre], aCase = avecLigneMagistrat(k), noms = [...new Set([...((k.cr ? R.juges : R.magistrats) || []), ...(aCase ? MAGISTRATS_SANS_NOM : [])])].filter(Boolean);
     const connu = noms.includes(pre.mag), libre = el("div", {}, c("mag", "Nom et qualité", { id: "r-magLibre", placeholder: k.cr ? "Madame Prénom NOM, juge d'instruction…" : "Madame Prénom NOM, substitut…" }));
     libre.firstChild.htmlFor = "r-magLibre";
-    const choix = champ("r-mag", k.cr ? "Juge d'instruction mandant" : k.mag, { options: [["", "Choisir"], ...noms.map(n => [n, n]), ["autre", "Autre, à saisir"]], onchange: x => { const v = x.target.value; libre.hidden = v !== "autre"; pre.mag = v === "autre" ? "" : v; libre.querySelector("input").value = ""; sauver(); } });
-    choix[1].value = connu ? pre.mag : pre.mag ? "autre" : ""; libre.hidden = choix[1].value !== "autre";
-    justice.replaceChildren(...(k.noMag ? [] : [...choix, libre, gardeMag]), ...(k.cr ? [...c("crRef", "N° de commission rogatoire"), ...c("crDate", "Date de la commission rogatoire", { type: "date" }), ...c("crContre", "Information ouverte contre"), ...c("crPour", "Pour (infractions visées)", { lignes: true })] : []));
+    const choix = champ("r-mag", k.cr ? "Juge d'instruction mandant" : k.mag, { options: [...(aCase ? [] : [["", "Choisir"]]), ...noms.map(n => [n, n]), ["autre", "Autre, à saisir"]], onchange: x => { const v = x.target.value; libre.hidden = v !== "autre"; pre.mag = v === "autre" ? "" : v; libre.querySelector("input").value = ""; sauver(); } });
+    choix[1].value = connu ? pre.mag : pre.mag || aCase ? "autre" : ""; libre.hidden = choix[1].value !== "autre";
+    const suite = el("div", {}, [...(aCase ? choix.slice(1) : choix), libre, gardeMag]), rappel = el("p", { classe: "aide", id: "r-magRappel", texte: RAPPEL_MAGISTRAT });
+    if (aCase) choix[1].setAttribute("aria-label", k.mag);
+    const voir = () => { suite.hidden = aCase && !pre.magOn; rappel.hidden = !k.magDOffice || pre.magOn; };
+    const magOn = aCase ? el("label", { classe: "case" }, [el("input", { type: "checkbox", id: "r-magOn", checked: pre.magOn, onchange: x => { pre.magOn = x.target.checked; voir(); sauver(); } }), el("span", { texte: k.mag })]) : null;
+    if (aCase) voir();
+    justice.replaceChildren(...(k.noMag ? [] : aCase ? [magOn, rappel, suite] : [suite]), ...(k.cr ? [...c("crRef", "N° de commission rogatoire"), ...c("crDate", "Date de la commission rogatoire", { type: "date" }), ...c("crContre", "Information ouverte contre"), ...c("crPour", "Pour (infractions visées)", { lignes: true })] : []));
   }
-  const groupes = [...new Set(Object.values(CADRES).map(k => k.grp))], cadre = el("select", { id: "r-cadre", onchange: x => { const avant = CADRES[pre.cadre].cr; pre.cadre = x.target.value; if (!!avant !== !!CADRES[pre.cadre].cr || CADRES[pre.cadre].noMag) pre.mag = ""; selonCadre(); sauver(); } },
+  const groupes = [...new Set(Object.values(CADRES).map(k => k.grp))], cadre = el("select", { id: "r-cadre", onchange: x => { changerCadre(pre, x.target.value); selonCadre(); sauver(); } },
     groupes.map(g => el("optgroup", { label: g }, Object.entries(CADRES).filter(([, k]) => k.grp === g).map(([value, k]) => el("option", { value, texte: k.label })))));
   cadre.value = pre.cadre;
   const notreCode = () => { if (codesPropres(p).includes(pre.code)) poser({ unite: "" }); };

@@ -60,21 +60,30 @@ export function imageDeSignature(sig, echelle = 2) {
 }
 
 // Zone de signature posée sur un <canvas>. Événements « pointer » : stylet, doigt et souris d'un même geste.
-export function creerPad(toile, { surChange } = {}) {
-  let traits = [], trait = null;
+// tourne (téléphone) : dit si la zone est affichée tournée d'un quart de tour vers la droite, pour rester en largeur quand la page
+// est en hauteur. Les points sont toujours gardés dans le sens de la zone, jamais dans celui de l'écran.
+export function creerPad(toile, { surChange, tourne = null } = {}) {
+  let traits = [], trait = null, sens = !!tourne?.();
   const ctx = toile.getContext("2d");
+  const taille = () => { const r = toile.getBoundingClientRect(); return tourne?.() ? { l: r.height, h: r.width } : { l: r.width, h: r.height }; };
+  // Téléphone basculé en cours de route : ce qui est déjà tracé est réduit s'il ne tient plus dans la zone.
+  const contenir = ({ l, h }) => {
+    const c = cadreDesTraits(traits, 2), k = c ? Math.min(1, l / (c.x + c.w), h / (c.y + c.h)) : 1;
+    if (k < 1) traits = traits.map(t => t.map(p => ({ x: p.x * k, y: p.y * k, e: p.e })));
+  };
   const ajuster = () => {
-    const r = toile.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    if (!r.width) return;
-    toile.width = Math.round(r.width * d); toile.height = Math.round(r.height * d);
+    const r = taille(), d = window.devicePixelRatio || 1;
+    if (!r.l) return;
+    if (tourne) { if (tourne() !== sens) { sens = tourne(); lever(); } contenir(r); }
+    toile.width = Math.round(r.l * d); toile.height = Math.round(r.h * d);
     ctx.setTransform(d, 0, 0, d, 0, 0);
     dessiner(ctx, traits);
   };
-  const point = e => { const r = toile.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, e: epaisseur(e.pressure) }; };
+  const point = e => { const r = toile.getBoundingClientRect(); return { ...(tourne?.() ? { x: e.clientY - r.top, y: r.right - e.clientX } : { x: e.clientX - r.left, y: e.clientY - r.top }), e: epaisseur(e.pressure) }; };
   const poser = e => {
     if (e.button > 0) return;
     e.preventDefault();
-    if (!toile.width || Math.abs(toile.width - toile.getBoundingClientRect().width * (window.devicePixelRatio || 1)) > 2) ajuster();
+    if ((tourne && tourne() !== sens) || !toile.width || Math.abs(toile.width - taille().l * (window.devicePixelRatio || 1)) > 2) ajuster();
     try { toile.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
     trait = [point(e)]; traits.push(trait);
     dessiner(ctx, [trait]);
@@ -82,13 +91,14 @@ export function creerPad(toile, { surChange } = {}) {
   const tracer = e => {
     if (!trait) return;
     e.preventDefault();
+    if (tourne && tourne() !== sens) return ajuster();
     const suite = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
     for (const ev of suite.length ? suite : [e]) {
       trait.push(point(ev));
       dessiner(ctx, [trait.slice(-2)]);
     }
   };
-  const lever = () => { if (trait) { trait = null; if (surChange) surChange(); } };
+  function lever() { if (trait) { trait = null; if (surChange) surChange(); } }
   toile.addEventListener("pointerdown", poser);
   toile.addEventListener("pointermove", tracer);
   toile.addEventListener("pointerup", lever);

@@ -46,6 +46,63 @@ export function dansCadre(w, h, maxW, maxH) {
   return { w: w * k, h: h * k };
 }
 
+// Taille du vrai cachet : 4 cm visibles, sur tous les documents (réquisitions, attestations ; écran, impression, .odt, PDF).
+export const MARIANNE_CM = 4;
+const POINTS_CM = 72 / 2.54;   // points PDF par centimètre
+
+// Place du cachet sur une attestation, en points PDF : 4 cm, centré sur la case de signature { x, y, w, h } qu'il dépasse
+// dessus et dessous, sans sortir de la page. `aDroite` : poussé au bord droit de la case, pour laisser voir la signature.
+export function placeMarianne(m, cadre, page, aDroite = false) {
+  const t = dansCadre(m.w, m.h, MARIANNE_CM * POINTS_CM, MARIANNE_CM * POINTS_CM);
+  const borner = (v, max) => Math.max(0, Math.min(v, max));
+  return {
+    ...t,
+    x: borner(aDroite ? cadre.x + cadre.w - 3 - t.w : cadre.x + (cadre.w - t.w) / 2, page.w - t.w),
+    y: borner(cadre.y + (cadre.h - t.h) / 2, page.h - t.h),
+  };
+}
+
+// Partie visible d'une Marianne : une image importée avec des marges donnerait un cachet plus petit que 4 cm.
+// Calculée à l'usage et gardée en mémoire seulement ; l'image rangée par l'utilisateur ne change pas.
+const CADREES = new Map();   // image PNG d'origine → { png, jpg, w, h } de sa partie visible ; null : rien à retirer
+export const marianneCadree = m => (m && CADREES.get(m.png)) || m;   // sans attendre, une fois calculée
+export async function cadrerMarianne(m) {
+  if (!m) return m;
+  if (!CADREES.has(m.png)) {
+    let r = null;
+    try { r = await partieVisible(m); } catch { /* image illisible : posée telle quelle */ }
+    CADREES.set(m.png, r);
+  }
+  return marianneCadree(m);
+}
+export const cadrerMariannes = mariannes => Promise.all(Object.values(mariannes || {}).map(cadrerMarianne));
+
+async function partieVisible(m) {
+  const img = await chargerImage(new Blob([octetsDe(m.png)], { type: "image/png" }));
+  const l = img.width, h = img.height;
+  const toile = (x, y, w, haut, fond) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = haut;
+    const p = c.getContext("2d");
+    if (fond) { p.fillStyle = "#fff"; p.fillRect(0, 0, w, haut); }
+    p.drawImage(img, -x, -y);
+    return c;
+  };
+  const points = toile(0, 0, l, h, true).getContext("2d").getImageData(0, 0, l, h).data;
+  const clarte = (x, y) => { const i = (y * l + x) * 4; return Math.min(points[i], points[i + 1], points[i + 2]); };
+  // Fond : la clarté habituelle du bord (papier blanc ou un peu gris). Bord sombre : le cachet touche les bords.
+  const bord = [];
+  for (let x = 0; x < l; x++) bord.push(clarte(x, 0), clarte(x, h - 1));
+  for (let y = 0; y < h; y++) bord.push(clarte(0, y), clarte(l - 1, y));
+  const papier = bord.sort((a, b) => a - b)[bord.length >> 1], seuil = (papier < 170 ? 255 : papier) - 30;
+  const lignes = new Array(h).fill(0), colonnes = new Array(l).fill(0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) if (clarte(x, y) < seuil) { lignes[y]++; colonnes[x]++; }
+  // Un point isolé (poussière du scan) ne compte pas : il faut 1 % de la longueur encrée.
+  const bornes = (t, longueur) => { const min = Math.max(1, Math.round(longueur / 100)), a = t.findIndex(n => n >= min); let b = t.length - 1; while (b > a && t[b] < min) b--; return [a, b + 1 - a]; };
+  const [y, haut] = bornes(lignes, l), [x, w] = bornes(colonnes, h);
+  if (x < 0 || y < 0 || (w >= l * 0.98 && haut >= h * 0.98)) return null;   // rien d'encré, ou pas de marge
+  return { png: toile(x, y, w, haut).toDataURL("image/png"), jpg: toile(x, y, w, haut, true).toDataURL("image/jpeg", 0.9), w, h: haut };
+}
+
 const TYPES_IMAGE = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp" };
 
 // Le fichier choisi → l'image à utiliser. Un .odt : la plus grande image qu'il contient (dossier Pictures).

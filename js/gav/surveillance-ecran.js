@@ -3,11 +3,11 @@ import { el, champs } from "./registre-ecran.js";
 import { valeursSurveillance } from "./registre.js";
 
 const BLANC = "________________", MAX = 600;
-// Photo ramenée à 600 px au plus, en JPEG : légère dans le coffre et dans le document.
-export async function preparerPhoto(fichier) {
+// Photo ramenée à 600 px au plus (ou à la taille demandée), en JPEG : légère dans le coffre et dans le document.
+export async function preparerPhoto(fichier, max = MAX) {
   let image;
   try { image = await createImageBitmap(fichier, { imageOrientation: "from-image" }); } catch { throw new Error("photo"); }
-  const r = Math.min(1, MAX / Math.max(image.width, image.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(image.width * r)); c.height = Math.max(1, Math.round(image.height * r));
+  const r = Math.min(1, max / Math.max(image.width, image.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(image.width * r)); c.height = Math.max(1, Math.round(image.height * r));
   const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(image, 0, 0, c.width, c.height); image.close?.();
   return { donnees: c.toDataURL("image/jpeg", 0.85), largeur: c.width, hauteur: c.height };
 }

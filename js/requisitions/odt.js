@@ -1,6 +1,7 @@
 // Texte des réquisitions en OpenDocument : gabarit commun, cartouche, styles. Partagé par l'éditeur du poste et le téléphone,
 // pour que les deux produisent le même document. Aucune adresse ni aucun nom de service ici : ils viennent des réglages.
-import { octetsDe, dansCadre } from "./mariannes.js";
+import { octetsDe, dansCadre, MARIANNE_CM } from "./mariannes.js";
+import { ligneMagistrat } from "./cadres.js";
 import { zip } from "../zip.js";
 
 export function dateLongue(iso){
@@ -27,7 +28,9 @@ export const COV = '<table:covered-table-cell/>';
 let tblN = 0;
 export const numeroTable = () => ++tblN;   // nom unique de chaque tableau du document
 
-// o = {band, requerons, mission (ODT), envoi, refus, telco, art}
+// o = {band, sousTitre, requerons, mission (ODT), envoi, refus, telco, art, code}
+// code (gav.js) : demande du code d'un téléphone à la personne gardée à vue, avec ses motifs, ses rappels et sa déclaration.
+// Le cartouche d'une commission rogatoire prend de la place : les motifs y sont écrits plus petit et serrés, pour tenir sur la page.
 // Images du .odt en cours de fabrication : nom de fichier → octets (PNG).
 let ODT_IMG = new Map();
 export const viderImages = () => { ODT_IMG = new Map(); };
@@ -36,8 +39,7 @@ export function odtImage(nom, fichier, url, taille){
   if (!ODT_IMG.has(fichier)) ODT_IMG.set(fichier, octetsDe(url));
   return `<draw:frame draw:name="${nom}" text:anchor-type="as-char" svg:width="${taille.w.toFixed(2)}cm" svg:height="${taille.h.toFixed(2)}cm" draw:z-index="0"><draw:image xlink:href="Pictures/${fichier}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`;
 }
-export const MARIANNE_CM = 4;   // Marianne des réquisitions : 4 cm de haut et de large (écran, impression, .odt, PDF)
-// Cellules sous les intitulés de signature : signature de la personne requise ; signature de l'OPJ et Marianne.
+// Cellules sous les intitulés de signature : signature de la personne requise ; signature de l'OPJ et Marianne (partie visible, voir mariannes.js).
 const signe = (g, nom, fichier) => g ? odtImage(nom, fichier, g.url, dansCadre(g.w, g.h, 4.4, 2.2)) : '';
 export const signatureRequise = (s, n) => signe(s.sigReq, `Signature_requise_${n}`, 'signature-requise.png');
 export function signatureOpj(s, n){
@@ -58,7 +60,7 @@ export function odtRequisition(s, o, reglages = {}){
   ${'ABCDEFG'.split('').map(k => `<table:table-column table:style-name="THd.${k}"/>`).join('')}
   <table:table-row>
     ${cell('CB','Pc', left, ' table:number-columns-spanned="4"')}${COV}${COV}${COV}
-    ${cell('CN','Pct', `${c.entete}<text:line-break/><text:line-break/>PROCÈS-VERBAL DE RÉQUISITION`, ' table:number-columns-spanned="3"')}${COV}${COV}
+    ${cell('CN','Pct', `${c.entete}<text:line-break/><text:line-break/>PROCÈS-VERBAL DE RÉQUISITION${o.sousTitre ? '<text:line-break/>' + xe(o.sousTitre) : ''}`, ' table:number-columns-spanned="3"')}${COV}${COV}
   </table:table-row>
   <table:table-row>
     ${cell('CB','Pcl','Code unité')}${cell('CB','Pcl','Nmr P.V.')}${cell('CB','Pcl','Année')}${cell('CB','Pcl','Nmr dossier justice')}
@@ -74,17 +76,17 @@ export function odtRequisition(s, o, reglages = {}){
 </table:table>
 ${P('Pn', 'Le ' + vo(dateLongue(s.date), 'date') + xe(heureLongue(s.heure)) + '.')}
 ${P('Pn', `Nous soussigné ${sp('Tbi', xe(s.enq) + ', ' + xe(s.qualite))} en résidence à la ${xe(s.residence)}`)}
-${P('Pn', `Vu les articles 16 à 19 et ${c.gen} du Code de Procédure Pénale.`)}
+${P('Pn', `Vu les articles 16 à 19 et ${c.gen} du Code de Procédure Pénale.`)}${o.code ? '\n' + P('Pn', xe(o.code.visa)) : ''}
 ${P('Pn', `Nous trouvant ${o.lieu ? xe(o.lieu) : 'au bureau de notre unité à ' + xe(s.lieu)}, rapportons les opérations suivantes${c.cr ? ', que nous avons effectuées en exécution de la commission rogatoire jointe.' : ' :'}`)}
 ${P('Pgap')}
-${c.cr ? cartoucheODT(s, n) + P('Pgap') : c.noMag ? '' : P('Pind', sp('Tu', xe(c.mag)) + ' : ' + vo(s.mag, 'magistrat')) + P('Pgap')}
+${c.cr ? cartoucheODT(s, n) + P('Pgap') : ligneMagistrat(s) ? P('Pind', sp('Tu', xe(c.mag)) + ' : ' + vo(s.mag, 'magistrat')) + P('Pgap') : ''}
 ${P('Pind', sp('Tu','Article prévoyant la réquisition') + ' : ' + art)}
 ${P('Pgap')}
-${P('Pind', sp('Tb','REQUÉRONS :') + ' ' + vo(o.requerons,'destinataire'))}
+${o.code ? P('PindB', 'Considérant que :') + o.code.considerant.map(t => P(c.cr ? 'Psmall' : 'Pind', xe(t))).join('') + (c.cr ? '' : P('Pgap')) : ''}${P('Pind', sp('Tb','REQUÉRONS :') + ' ' + vo(o.requerons,'destinataire'))}
 ${P('Pgap')}${o.traitement ? '\n' + P('Pind', sp('Tb','TRAITEMENT :') + ' ' + (o.traitement === 'URGENT' ? sp('Turg', 'URGENT') : xe(o.traitement))) + P('Pgap') : ''}
 ${o.mission(n)}
 ${P('Pgap')}
-${P('Prap','Rappelons que :')}
+${o.code ? suiteCode(s, o.code, sig, n) : `${P('Prap','Rappelons que :')}
 ${P('Prap','- Le secret professionnel ne peut être opposé, sauf motif légitime, pour refuser de répondre à la présente réquisition.')}
 ${P('Prap','- Le fait de s&apos;abstenir de répondre dans les meilleurs délais à la présente réquisition est puni d&apos;une amende de 3750 euros. Les personnes morales en sont responsables pénalement, dans les conditions prévues par l&apos;article 121-2 du code pénal.')}
 ${P('Prap','- Le destinataire de la présente réquisition est dépositaire d&apos;une information protégée par le secret de l&apos;enquête judiciaire, dont la révélation est réprimée par l&apos;article 434-7-2 du code pénal.')}
@@ -104,9 +106,26 @@ ${o.telco ? P('Pgap') + P('Psecret','La personne destinataire de la présente r�
   <table:table-row table:style-name="RSig">${sigCellsODT(s, n)}</table:table-row>
 </table:table>
 ${P('Psmall','Date &amp; Heure de réception :' + (r && r.quand ? ' ' + dateCourte(r.quand.slice(0, 10)) + heureLongue(r.quand.slice(11, 16)) : ''))}
-${o.telco && reglages.chorus ? P('Pfoot', `Pour un règlement plus rapide de vos mémoires de frais et un suivi en temps réel, saisissez en ligne sur https://chorus-pro.gouv.fr<text:line-break/>Coordonnées de l&apos;OPJ requérant : ${xe(s.enq)}, ${xe(reglages.coordAdresse)} - Tél : ${xe(reglages.coordTel)}<text:line-break/>Mail : ${xe(reglages.coordMail)}`) : ''}`;
+${o.telco && reglages.chorus ? P('Pfoot', `Pour un règlement plus rapide de vos mémoires de frais et un suivi en temps réel, saisissez en ligne sur https://chorus-pro.gouv.fr<text:line-break/>Coordonnées de l&apos;OPJ requérant : ${xe(s.enq)}, ${xe(reglages.coordAdresse)} - Tél : ${xe(reglages.coordTel)}<text:line-break/>Mail : ${xe(reglages.coordMail)}`) : ''}`}`;
   };
 }
+// Fin d'une demande de code : ni envoi, ni retour, ni serment. s.reception : { reponse: "communique" | "refuse", code, pin } ou rien.
+export const BLANC_CODE = '____________________';
+export const lignesCode = r => [
+  `${r?.reponse === 'communique' ? '(X)' : '( )'} Accepte et communique le code de déverrouillage et le code PIN.`,
+  `Code ou schéma de déverrouillage : ${r?.code || BLANC_CODE}`, `Code PIN : ${r?.pin || BLANC_CODE}`,
+  `${r?.reponse === 'refuse' ? '(X)' : '( )'} Refuse de communiquer le code de déverrouillage et le code PIN.`];
+const suiteCode = (s, code, sig, n) => { const [oui, ...reste] = lignesCode(s.reception), non = reste.pop(); return `${P('Prap','Rappelons que :')}
+${code.rappels.map(t => P('Prap', xe(t))).join('\n')}
+${s.cadre.cr ? '' : P('Pgap')}
+${P('PindB','Déclaration de la personne gardée à vue :')}
+${P('Pind', xe(oui))}
+${reste.map(t => P('Pid', xe(t))).join('\n')}
+${P('Pind', xe(non))}
+<table:table table:name="Signatures_${n}" table:style-name="TSig"><table:table-column table:style-name="TSig.A" table:number-columns-repeated="2"/>
+  <table:table-row>${cell('CN','Psig','La personne gardée à vue')}${cell('CN','Psig',sig)}</table:table-row>
+  <table:table-row table:style-name="RSig">${sigCellsODT(s, n)}</table:table-row>
+</table:table>`; };
 export function cartoucheODT(s, n){
   const [nom, qual] = jugeParts(s.mag);
   const pour = s.crPour.trim() ? s.crPour.trim().split('\n').map(xe).join('<text:line-break/>') : vo('', 'infractions');

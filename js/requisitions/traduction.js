@@ -4,6 +4,7 @@ import { dateCourte, fileName } from "./odt.js";
 import { lignes, net, enListe, dateClose, artExamen, article, refProcedure } from "./textes.js";
 import { enCorps } from "./pieces.js";
 import { STATUTS } from "./categories-att.js";
+import { fichesRequises } from "./destinataire.js";
 
 export const MISSIONS = {
   aud: "Assistance lors d'audition(s) nommées", audpp: "Audition avec explications sur le dossier et pièces de procédure", gav: "Garde à vue (traduction, relecture des auditions)",
@@ -81,8 +82,18 @@ export function interpretesPourRequisitions(donnees = {}) {
       statut: STATUTS[i.statut] || "", genre: genreDe(i),
     }));
 }
+// Interprètes et traducteurs enregistrés comme prestataires, quand ils n'ont pas déjà leur espace (connus).
+export function interpretesPrestataires(R, connus = []) {
+  const cle = n => String(n).replace(RE_CIVILITE, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(), pris = new Set(connus.map(i => cle(nomInterprete(i)))), l = [];
+  for (const f of fichesRequises(R, ["interprete", "traducteur"]).siens) {
+    const [, nom, langues = ""] = f.nom.match(/^(.*?)(?:,\s*(?:interprète|traduct(?:eur|rice))(?:\s+en\s+langues?)?\s*(.*))?$/i);
+    if (!nom || pris.has(cle(nom))) continue;
+    pris.add(cle(nom)); l.push({ civ: "", prenom: "", nom, langues, adresse: f.adresse, tel: f.tel, mail: f.mail, statut: f.statut, genre: genreDe({ nom }) });
+  }
+  return l;
+}
 // Interprète saisi à la main, sans fiche : sa civilité se lit devant son nom.
-export function interpreteLibre(texte, adresse = "", mail = "") {
+export function interpreteLibre(texte, adresse = "", mail = "", tel = "") {
   const nom = net(texte), m = nom.match(/^(m\.|mr\.?|monsieur|mme|madame|mlle|mademoiselle)\s+/i);
-  return nom ? { civ: !m ? "" : /^(m\.|mr|monsieur)/i.test(m[1]) ? "M." : "Mme", prenom: "", nom: m ? nom.slice(m[0].length) : nom, langues: "", adresse, tel: "", mail, statut: "", libre: true } : null;
+  return nom ? { civ: !m ? "" : /^(m\.|mr|monsieur)/i.test(m[1]) ? "M." : "Mme", prenom: "", nom: m ? nom.slice(m[0].length) : nom, langues: "", adresse, tel, mail, statut: "", libre: true } : null;
 }

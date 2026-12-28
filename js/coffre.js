@@ -184,3 +184,13 @@ export async function dechiffrer(cle, { iv, ct } = {}) {
     throw new Error("dechiffrement-impossible");
   }
 }
+
+// ---------- Octets (photos) : chiffrés tels quels, sans passer par du texte. Le nom est lié au chiffré. ----------
+export async function chiffrerOctets(cle, octets, nom) {
+  const iv = aleatoire(12);
+  return { iv, ct: await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(nom) }, cle, octets) };
+}
+export async function dechiffrerOctets(cle, { iv, ct } = {}, nom) {
+  try { return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: enc.encode(nom) }, cle, ct)); }
+  catch { throw new Error("dechiffrement-impossible"); }
+}

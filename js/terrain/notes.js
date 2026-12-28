@@ -67,7 +67,7 @@ export const texteNote = n => [TYPES[n.type].titre, ...lignesNote(n).map(([a, b]
 
 // ---------- Reprise dans le PV d'interpellation ----------
 const QUESTION = Object.fromEntries(QUESTIONS.map(c => [c.k, c]));
-const vehicule = v => [["Véhicule", t(v.marque)].filter(Boolean).join(" "), t(v.couleur) && `de couleur ${t(v.couleur)}`, t(v.immatriculation) && `immatriculé ${t(v.immatriculation).toUpperCase()}`].filter(Boolean).join(", ") + ".";
+export const vehicule = v => [["Véhicule", t(v.marque)].filter(Boolean).join(" "), t(v.couleur) && `de couleur ${t(v.couleur)}`, t(v.immatriculation) && `immatriculé ${t(v.immatriculation).toUpperCase()}`].filter(Boolean).join(", ") + ".";
 // Réponses posées d'office par un nouveau PV : les remplacer n'efface rien de ce qui a été saisi.
 const DOFFICE = { paysNaissance: () => "France", nationalite: () => "Française", civilite: () => "M", communeResidence: s => s.residence };
 const libre = (k, s) => !t(s[k]) || s[k] === DOFFICE[k]?.(s);

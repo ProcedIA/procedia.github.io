@@ -1,7 +1,7 @@
 // Notes de terrain du téléphone : prises à mesure, gardées chiffrées, envoyées au poste.
 import { el, ajouter, bouton, champ, etat, demander, dateFr } from "./ui.js";
 import { lire, ecrire } from "/js/stockage.js";
-import { accepte, nomDe } from "./liaison.js";
+import { accepte, pourquoiPas } from "./liaison.js";
 import { choixDestination } from "./ordinateurs.js";
 import { garder, reprendre, oublier } from "./brouillon.js";
 import { fichierNotes, RETOURS } from "./envois.js";
@@ -66,7 +66,7 @@ export async function ecranNotes(zone, { aller }) {
     el("div", { classe: "types-note" }, Object.entries(TYPES).map(([k, t]) => bouton("nouvelle-" + k, t.titre, () => aller("note", { type: k }), "sec"))), ...(l.length ? choix.vue : []), e,
     prete ? el("div", { classe: "actions" }, bouton("envoyer-notes", `Envoyer ${pluriel(attente.length)} à ${choix.nom}`, () => envoyer(attente, prete))) : null,
     prete ? el("p", { classe: "aide", texte: choix.plusieurs ? "Fichier chiffré que seul l'ordinateur choisi ouvre." : "Fichier chiffré que seul votre poste ouvre." }) : null,
-    l.length && !recoit ? el("p", { classe: "info", texte: choix.plusieurs && choix.vers.id !== choix.principal ? `« ${nomDe(choix.vers)} » ne sait pas encore recevoir les notes. Mettez-y Procédia à jour, puis reliez de nouveau ce téléphone à cet ordinateur. D'ici là, vos notes sont gardées.` : "Votre poste ne sait pas encore recevoir les notes. Mettez Procédia à jour sur le poste, puis renvoyez le pack au téléphone. D'ici là, vos notes sont gardées." }) : null,
+    l.length && !recoit ? el("p", { classe: "info", texte: (await pourquoiPas("les notes", choix.vers)) + " D'ici là, vos notes sont gardées." }) : null,
     l.length ? el("div", { classe: "tuiles" }, l.map(ligne)) : el("p", { texte: "Aucune note sur ce téléphone." }),
     envoyees.length ? bouton("effacer-envoyees", `Effacer les notes envoyées (${envoyees.length})`, async () => {
       if (await demander(zone, "Effacer du téléphone les notes déjà envoyées ? Faites-le une fois l'import vérifié sur le poste.", "Effacer", { danger: true })) { await retirer(envoyees.map(n => n.id)); await aller("notes"); }

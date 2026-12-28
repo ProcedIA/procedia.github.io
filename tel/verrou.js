@@ -79,10 +79,14 @@ export async function toutEffacer() {
   try { localStorage.removeItem(ECHECS); } catch { /* idem */ }
 }
 
+// Envoi en cours, écran allumé : il compte comme une activité, le verrouillage par inactivité attend sa fin.
+let derniere = Date.now();
+export const signalerActivite = () => { derniere = Date.now(); };
+
 export function surveiller() {
   document.addEventListener("visibilitychange", () => surVisibilite(document.hidden));
   window.addEventListener("pagehide", () => { limite = 0; verrouiller(); });
-  let derniere = Date.now();
-  for (const t of ["pointerdown", "keydown", "input", "scroll"]) document.addEventListener(t, () => { derniere = Date.now(); }, { passive: true, capture: true });
+  signalerActivite();
+  for (const t of ["pointerdown", "keydown", "input", "scroll"]) document.addEventListener(t, signalerActivite, { passive: true, capture: true });
   setInterval(() => { if (Date.now() > limite && Date.now() - derniere > INACTIVITE) verrouiller(); }, 10000);
 }

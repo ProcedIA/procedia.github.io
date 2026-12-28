@@ -1,10 +1,12 @@
 // Scellés, laboratoires et IRCGN : réquisition, mise à disposition, envoi Chronopost, demande de devis. Commun au poste et au téléphone.
 // Module pur. Laboratoires, adresses et lieux viennent des réglages (s.R, s.lab, s.L).
 import { manquesCommuns } from "./environnement.js";
+import { avecLigneMagistrat, ligneMagistrat } from "./cadres.js";
 import { zip } from "../zip.js";
 import { xe, dateCourte, fileName, splitMails } from "./odt.js";
 import { lignes, net, enListe, artExamen, article, refProcedure } from "./textes.js";
 import { enCorps } from "./pieces.js";
+import { destinataireChoisi, fichesRequises, pourDestinataire } from "./destinataire.js";
 
 // Analyses proposées. spe : case du laboratoire qui la réalise (bio, tox, ana, ircgn) ; att : type de l'attestation de mission ;
 // bris, cons : cases cochées d'office ; devis, ach, chrono : faux pour l'IRCGN (pas de devis, envoi par Chronopost) ;
@@ -27,6 +29,18 @@ export const LA_GROUPES = ['Laboratoires', 'IRCGN', 'Autres'];
 export const estIrcgn = s => s.T.grp === 'IRCGN';
 export const uneLigne = t => lignes(t).join(', ');
 export const labosPour = (type, labos) => { const t = LA_TYPES[type]; return (labos || []).filter(l => t.spe && l[t.spe]); };
+// Les mêmes, puis les laboratoires enregistrés comme prestataires. L'IRCGN n'en est pas un.
+export function labosRequis(type, R) {
+  const t = LA_TYPES[type], cle = n => String(n).toLowerCase().replace(/^(le )?laboratoire /, '').trim(), connus = new Set((R.labos || []).map(l => cle(l.nom)));
+  const autres = t.spe && t.grp !== 'IRCGN' ? fichesRequises(R, ['laboratoire']).siens.filter(f => !connus.has(cle(f.nom)) && !connus.has(cle(f.nom.split(',')[0]))) : [];
+  return [...labosPour(type, R.labos), ...autres.map(f => ({ nom: f.nom, requerons: f.requerons, adresse: f.adresse, tel: f.tel, mail: f.mail, devis: f.mail, statut: f.statut, prestataire: f.avant }))];
+}
+// Autres personnes requises d'un envoi (destinataire.js). quand : dans quels cas la réquisition existe.
+export const ROLES_LABO = [
+  { k: 'rq_mad', piece: 'mad', titre: 'Mise à disposition des scellés', metiers: ['medecin', 'laboratoire'], quand: s => s.wMad, generique: s => (s.ou === 'umj' ? s.R.scUmj || {} : { requerons: s.detReq }).requerons || '' },
+  { k: 'rq_chrono', piece: 'chrono', titre: 'Envoi Chronopost', metiers: ['autre'], quand: s => s.envois.some(e => e.on), generique: s => (s.R.chrono || {}).requerons || '' },
+  { k: 'rq_constr', piece: 'constr', titre: 'Constructeur ou garage', metiers: ['garagiste'], quand: s => !!s.T.noLab && s.wReq, generique: s => s.constr },
+];
 // Laboratoire habituel de cette analyse, quand elle en a un.
 export const laboPrefere = (type, liste) => { const p = LA_TYPES[type].pref; return (p && liste.find(l => l.nom.toLowerCase().includes(p.toLowerCase()))) || null; };
 export const lireScelles = t => lignes(t).map(l => { const [n, ...c] = l.split(/\s*[;|\t]\s*/); return { n: n.replace(/^(scell[ée]\s*)?(n°|no)?\s*/i, '').trim(), c: c.join(' ; ').trim() }; }).filter(x => x.n);
@@ -44,7 +58,8 @@ export function etatLabo(commun, c, lab, choix, R, L) {
     liens: lignes(c.la_liens), fiches: !!c.la_fiches, sig: !!c.la_sig, reliquat: !!c.la_reliquat, desc: net(c.la_desc), procOrig: net(c.la_procOrig), saisine: net(c.la_saisine), dossierIr: net(c.la_dossierIr),
     constr: net(c.la_constr), veh: net(c.la_veh), immat: net(c.la_immat).toUpperCase(), vin: net(c.la_vin).toUpperCase(), presDate: c.la_presDate || commun.date,
     envois: [['la_wChrono', 'la_chronoNo'], ['la_wChrono2', 'la_chronoNo2']].map(([w, no], i) => ({ i, on: !!c[w] && !T.noLab, no: net(c[no]), sc: sc.filter(x => dansEnvoi(choix, i, x.n)) })),
-    wDevis: !!c.la_wDevis && !T.noLab, wMad: !!c.la_wMad && lieu !== 'br' && !T.noSc, wReq: !!c.la_wReq };
+    wDevis: !!c.la_wDevis && !T.noLab, wMad: !!c.la_wMad && lieu !== 'br' && !T.noSc, wReq: !!c.la_wReq,
+    dest: Object.fromEntries(ROLES_LABO.map(r => [r.piece, destinataireChoisi(R, r.metiers, c, r.k)])) };
 }
 export const listeScelles = s => enListe(s.sc.map(x => x.n)) || '…';
 const selon = (s, un, plusieurs) => s.pl ? plusieurs : un;
@@ -138,8 +153,9 @@ function missionLabo(s){
     `- Rechercher tout élément anatomopathologique susceptible d'orienter vers une cause naturelle, traumatique, toxique ou autre du décès et préciser, dans la mesure du possible, la contribution des constatations réalisées à la détermination de la cause de la mort.`,
     `- Le cas échéant, indiquer si des examens complémentaires apparaissent nécessaires à l'interprétation des résultats.`,
     `- Établir un rapport détaillé des examens réalisés, des constatations effectuées et des conclusions qui en découlent, puis le transmettre à l'autorité requérante.`];
-  if (s.bris && estIrcgn(s)) out.push(`Mentionnons que le ${dateCourte(s.presDate) || '…'}, ${s.mag || '…'}, prescrit qu'au cas où les examens seraient de nature à faire obstacle à une expertise ultérieure en raison de l'altération des objets ou substances à traiter, la personne qualifiée est dès maintenant autorisée à procéder auxdits travaux.`);
-  else if (s.bris) out.push(`« Le magistrat susvisé autorise la personne qualifiée à briser ${P('le scellé désigné', 'les scellés désignés')} ci-dessus, à charge pour elle de ${P('le', 'les')} reconstituer à l'issue de ses opérations. Au cas où les opérations techniques seraient de nature à faire obstacle à une expertise ultérieure en raison de l'altération ou de la destruction des objets ou substances à traiter, le magistrat autorise la personne requise à procéder dès maintenant auxdits travaux. »`);
+  const sansLigne = avecLigneMagistrat(s.cadre) && !ligneMagistrat(s);   // case « Magistrat » décochée : personne n'est nommé plus haut
+  if (s.bris && estIrcgn(s)) out.push(`Mentionnons que le ${dateCourte(s.presDate) || '…'}, ${sansLigne ? 'le procureur de la République' : s.mag || '…'}, prescrit qu'au cas où les examens seraient de nature à faire obstacle à une expertise ultérieure en raison de l'altération des objets ou substances à traiter, la personne qualifiée est dès maintenant autorisée à procéder auxdits travaux.`);
+  else if (s.bris) out.push(`« Le magistrat${sansLigne ? '' : ' susvisé'} autorise la personne qualifiée à briser ${P('le scellé désigné', 'les scellés désignés')} ci-dessus, à charge pour elle de ${P('le', 'les')} reconstituer à l'issue de ses opérations. Au cas où les opérations techniques seraient de nature à faire obstacle à une expertise ultérieure en raison de l'altération ou de la destruction des objets ou substances à traiter, le magistrat autorise la personne requise à procéder dès maintenant auxdits travaux. »`);
   if (s.cons) out.push(`« Conservation du ou des scellé(s) pendant un an selon les articles R. 92 et R. 147 du Code de procédure pénale, décret du 18 mars 1999 »`);
   return out;
 }
@@ -162,13 +178,13 @@ export function piecesLabo(s) {
   const piece = (id, court, band, dest, textes, plus = {}) => l.push({ id, genre: 'requisition', court, titre: band, band, requerons: dest.requerons || '', envoi: dest.envoi || '', refus: true, telco: true, art: examen, corps: enCorps(textes),
     fichier: fichierLabo(s, FICHIERS[id] || (s.T.noLab ? 'Requisition_constructeur_' + s.immat : estIrcgn(s) ? 'Requisition_IRCGN' : 'Requisition_laboratoire')), ...plus });
   const main = 'Remise en main propre';
-  if (s.wMad) piece('mad', 'Mise à disposition des scellés', 'Mise à disposition de scellés', s.ou === 'umj' ? s.R.scUmj || {} : { requerons: s.detReq, envoi: main }, missionMad(s), { retour: main });
-  if (s.wReq && s.T.noLab) piece('req', 'Réquisition au constructeur', s.T.band, { requerons: s.constr }, missionLabo(s));
+  if (s.wMad) piece('mad', 'Mise à disposition des scellés', 'Mise à disposition de scellés', pourDestinataire(s.ou === 'umj' ? s.R.scUmj || {} : { requerons: s.detReq, envoi: main }, s.dest.mad), missionMad(s), { retour: main });
+  if (s.wReq && s.T.noLab) piece('req', 'Réquisition au constructeur', s.T.band, pourDestinataire({ requerons: s.constr }, s.dest.constr), missionLabo(s));
   else if (s.wReq) piece('req', estIrcgn(s) ? `Réquisition ${lab.nom || "à l'IRCGN"}` : `Réquisition au laboratoire${lab.nom ? ' ' + lab.nom : ''}`, s.T.band, { requerons: lab.nom ? requeronsLabo(lab) : '', envoi: lab.mail }, missionLabo(s));
   const envois = s.envois.filter(e => e.on);
   for (const e of envois) {
     const n = e.sc.map(x => x.n);
-    piece('chrono' + (e.i + 1), `Réquisition Chronopost${envois.length > 1 ? ' n° ' + (e.i + 1) : ''} – envoi des scellés`, 'Envoi de scellés par CHRONOPOST', s.R.chrono || {},
+    piece('chrono' + (e.i + 1), `Réquisition Chronopost${envois.length > 1 ? ' n° ' + (e.i + 1) : ''} – envoi des scellés`, 'Envoi de scellés par CHRONOPOST', pourDestinataire(s.R.chrono || {}, s.dest.chrono),
       [`- Recevoir l'envoi n° ${e.no || '…'}${n.length ? ` contenant ${n.length > 1 ? 'les scellés' : 'le scellé'} n° ${enListe(n)}` : ''} ;`, `- Procéder à son acheminement à destination de : ${lab.nom ? uneLigne(lab.adresse) || lab.nom : '…'}.`], { art: '' });
   }
   return l;
@@ -177,7 +193,7 @@ export function manquesLabo(s) {
   const m = manquesCommuns(s), envois = s.envois.filter(e => e.on);
   if (!s.sc.length && !s.T.noSc) m.push('scellés');
   if (!s.lab && !s.T.noLab) m.push('laboratoire');
-  if (s.type === 'piv') { if (!s.immat && !s.vin) m.push('immatriculation ou VIN du véhicule'); if (!s.constr) m.push('constructeur requis'); }
+  if (s.type === 'piv') { if (!s.immat && !s.vin) m.push('immatriculation ou VIN du véhicule'); if (!s.constr && s.dest.constr === undefined) m.push('constructeur requis'); }
   if (s.type === 'destr' && !s.desc) m.push('description des scellés à détruire');
   for (const e of envois) {
     if (!e.no) m.push(`n° de l'envoi Chronopost${envois.length > 1 ? ' n° ' + (e.i + 1) : ''}`);
@@ -186,7 +202,7 @@ export function manquesLabo(s) {
   const oublies = envois.length ? s.sc.filter(x => !envois.some(e => e.sc.includes(x))).map(x => x.n) : [];
   if (oublies.length) m.push(`scellé${oublies.length > 1 ? 's' : ''} ${oublies.join(', ')} dans aucun envoi Chronopost`);
   if (s.ou === 'autre' && !s.lieuTxt) m.push("lieu d'enlèvement des scellés");
-  if (s.wMad && s.ou === 'autre' && !s.detReq) m.push('détenteur requis (mise à disposition)');
+  if (s.wMad && s.ou === 'autre' && !s.detReq && s.dest.mad === undefined) m.push('détenteur requis (mise à disposition)');
   if (s.wReq && ['toxdc', 'toxsc', 'ana'].includes(s.type) && !s.ident) m.push('personne concernée');
   if (s.wReq && s.type === 'discri' && !s.fta) m.push('n° de FTA de discrimination');
   return m;
@@ -249,6 +265,6 @@ ${rows.join('\n')}
 export function attestationLabo(s) {
   if (!s.T.att) return null;
   const lab = s.lab || {}, ref = refProcedure(s);
-  return { categorie: 'laboratoire', cle: [ref, 'labo', s.type, lab.nom || '', s.date].join('|'), ref, pre: { presta: lab.nom || '', adresse: uneLigne(lab.adresse), mail: /@/.test(lab.mail || '') ? splitMails(lab.mail)[0] : '', tel: (lab.tel || '').split(/\n/)[0],
+  return { categorie: 'laboratoire', cle: [ref, 'labo', s.type, lab.nom || '', s.date].join('|'), ref, pre: { presta: lab.nom || '', adresse: uneLigne(lab.adresse), mail: /@/.test(lab.mail || '') ? splitMails(lab.mail)[0] : '', tel: (lab.tel || '').split(/\n/)[0], ...(lab.statut ? { statut: lab.statut } : {}),
     type: s.T.att, txt: `${s.T.court[0].toUpperCase() + s.T.court.slice(1)} – ${s.pl ? 'scellés' : 'scellé'} n° ${listeScelles(s)}`, date: s.date, from: 'Scellés & laboratoires', ref } };
 }

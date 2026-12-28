@@ -52,9 +52,10 @@ export function nouvelleSaisie(pre = {}, jour = "") {
 export const MAX = { texte: 500, long: 20000 };
 const RE = { date: /^(\d{4}-\d{2}-\d{2})?$/, heure: /^(\d{2}:\d{2})?$/ };
 // Saisie venue d'un fichier : seules les questions connues passent, chacune dans sa forme.
-export function controlerSaisie(o) {
+export const controlerSaisie = o => controlerChamps(CHAMPS, o);
+export function controlerChamps(champs, o) {
   if (!o || typeof o !== "object") throw new Error("saisie-invalide");
-  return Object.fromEntries(CHAMPS.map(({ k, type = "texte", options }) => {
+  return Object.fromEntries(champs.map(({ k, type = "texte", options }) => {
     const v = o[k] ?? (type === "case" ? false : type === "liste" ? options[0][0] : "");
     const bon = type === "case" ? typeof v === "boolean" : typeof v === "string" && (type === "liste" ? options.some(x => x[0] === v) : RE[type] ? RE[type].test(v) : v.length <= MAX[type]);
     if (!bon) throw new Error("saisie-invalide");
