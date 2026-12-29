@@ -1,4 +1,4 @@
-// Outils › Garde à vue : une fiche par personne gardée à vue (coffre, clé « gav-fiches »), avec ses heures clés et ses onglets Registre, Fiche de surveillance et Message.
+// GAV : une fiche par personne gardée à vue (coffre, clé « gav-fiches »), avec ses heures clés et ses onglets Registre, Fiche de surveillance et Message.
 import { texteMessage } from "./message.js";
 import { monterMessage } from "./formulaire.js";
 import { nomComplet, accorder, deroulement, procedureDe, nomFichier, nomFichierSurveillance } from "./registre.js";

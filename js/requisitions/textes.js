@@ -18,7 +18,7 @@ export const jourCourt = dt => dateCourte((dt || "").slice(0, 10));
 
 // Article des examens techniques, et des autres actes, selon le cadre (un objet de CADRES).
 const cleCadre = c => Object.keys(CADRES).find(k => CADRES[k] === c);
-export const artDeux = c => ({ P: "77-1-2", P2: "77-1-2", F: "60-2", F2: "60-2", CR: "99-4", CR3: "99-4", CR2: "99-4" })[cleCadre(c)] || c.art;
+export const artDeux = c => ({ P: "77-1-2", P2: "77-1-2", P3: "77-1-2", F: "60-2", F2: "60-2", F3: "60-2", CR: "99-4", CR3: "99-4", CR2: "99-4" })[cleCadre(c)] || c.art;
 export const artExamen = c => ({ P: "77-1", P2: "77-1", F: "60", F2: "60" })[cleCadre(c)] || c.art;
 export const article = n => `Article ${n} du code de procédure pénale`;
 export const refProcedure = s => (s.pv ? `${s.code}/${s.pv}/${s.annee}` : "");

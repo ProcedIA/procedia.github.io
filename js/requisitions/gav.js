@@ -77,7 +77,7 @@ export function pieceExamen(s) {
 }
 
 // Remise d'informations par une personne : 60-1 en flagrance et ses équivalents dans les autres cadres.
-const artCode = c => ({ P2: "77-1-1", F2: "60-1", CR: "99-3", CR2: "99-3" })[Object.keys(CADRES).find(k => CADRES[k] === c)] || c.art;
+const artCode = c => ({ P2: "77-1-1", P3: "77-1-1", F2: "60-1", F3: "60-1", CR: "99-3", CR2: "99-3" })[Object.keys(CADRES).find(k => CADRES[k] === c)] || c.art;
 export function pieceCode(s) {
   const naiss = [s.neLe && `${s.g("né", "née")} le ${s.neLe}`, s.neA && (/^(au|aux|en|à|a)\s/i.test(s.neA) ? s.neA : "à " + s.neA)].filter(Boolean).join(" ");
   const appareil = [["Marque", s.marque], ["Modèle", s.modele], ["N° de série", s.serie], ["IMEI", s.imei], ["N° SIM", s.sim], ["N° de téléphone", s.tel]];

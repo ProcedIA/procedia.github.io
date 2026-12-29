@@ -13,7 +13,7 @@ export const lienDe = async id => (await liens()).find(l => l.id === id);
 export const nomme = async l => ((await liens()).length > 1 || l.nom ? `« ${nomDe(l)} »` : "votre poste");
 // Un ordinateur qui reçoit ces fiches sans savoir les fusionner : l'envoi simple reste proposé.
 export const envoiSimple = async (nature, l) => !(await accepte("synchro", l)) && (await accepte(nature, l));
-const LIEUX = { gav: "Outils › Garde à vue", cameras: "Outils › Carte des caméras" };
+const LIEUX = { gav: "GAV", cameras: "Outils › Carte des caméras" };
 const ERREURS = { "code-incorrect": "Votre code n'ouvre pas ce fichier : il doit être le même que sur l'ordinateur.", "autre-telephone": "Ce fichier a été fait pour un autre téléphone.", "trop-gros": "Ce fichier est trop gros." };
 
 // Envoi simple d'un fichier déjà chiffré : par internet, sinon par partage. Rend vrai s'il est parti.
